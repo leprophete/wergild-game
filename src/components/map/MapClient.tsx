@@ -3,8 +3,8 @@
 import { roman } from "@/lib/roman";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
-import { FACTION_BY_ID, type FactionId } from "@/lib/factions";
-import { cellLabel } from "@/lib/map/layout";
+import { FACTIONS, FACTION_BY_ID, type FactionId } from "@/lib/factions";
+import { STATIC_CELLS, cellLabel } from "@/lib/map/layout";
 import { generateFakeWorld } from "@/lib/map/fakeState";
 import { applyDeploy, applyWithdraw } from "@/lib/map/demoActions";
 import { payloadToCells } from "@/lib/map/remote";
@@ -89,10 +89,61 @@ function useWorld() {
   return { world, setWorld, status: demo ? ("demo" as const) : status };
 }
 
+export interface ScoreTick {
+  at: number;
+  /** points won by each Banner at this hour */
+  gains: Partial<Record<FactionId, number>>;
+  /** the cells that scored: held by those Banners, base camps excepted (they score nothing) */
+  cells: number[];
+}
+
+/**
+ * The hourly score, seen from the browser: when a Banner's points go up (a new score_ticks row,
+ * every full hour UTC), its cells shine, "+N" rises over its banner, and the bell rings once.
+ */
+function useScoreTick(world: World | null): ScoreTick | null {
+  const [tick, setTick] = useState<ScoreTick | null>(null);
+  const prev = useRef<{ season: number; scores: Record<FactionId, number> } | null>(null);
+  const scores = world?.scores;
+  useEffect(() => {
+    if (!world || !scores) return;
+    const before = prev.current;
+    prev.current = { season: world.season.number, scores };
+    if (!before || before.season !== world.season.number) return;
+    const gains: Partial<Record<FactionId, number>> = {};
+    for (const f of FACTIONS) {
+      const d = scores[f.id] - (before.scores[f.id] ?? 0);
+      if (d > 0) gains[f.id] = d;
+    }
+    if (!Object.keys(gains).length) return;
+    const cells = world.cells.filter((c) => c.owner && gains[c.owner] && !STATIC_CELLS[c.id].baseOf).map((c) => c.id);
+    setTick({ at: Date.now(), gains, cells });
+    play("bell");
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [scores]);
+  // dev: replay a score tick with the current territory (window.__wgScoreTick())
+  useEffect(() => {
+    if (process.env.NODE_ENV === "production" || !world) return;
+    (window as unknown as { __wgScoreTick: () => void }).__wgScoreTick = () => {
+      const gains: Partial<Record<FactionId, number>> = {};
+      const cells: number[] = [];
+      for (const c of world.cells)
+        if (c.owner && !STATIC_CELLS[c.id].baseOf) {
+          gains[c.owner] = (gains[c.owner] ?? 0) + (STATIC_CELLS[c.id].kind === "bonus" ? 3 : 1);
+          cells.push(c.id);
+        }
+      setTick({ at: Date.now(), gains, cells });
+      play("bell");
+    };
+  }, [world]);
+  return tick;
+}
+
 export default function MapClient() {
   const router = useRouter();
   const { world, setWorld, status } = useWorld();
   const { knell, close: closeKnell } = useKnell(world?.mode === "live" ? world.season.number : null);
+  const scoreTick = useScoreTick(world);
   const session = useSession();
   const [selected, setSelected] = useState<number | null>(null);
   const [filter, setFilter] = useState<MapFilter>("all");
@@ -288,19 +339,28 @@ export default function MapClient() {
         <SpectatorCard />
       )}
       {cellPanel ?? (me ? <HomelandCard factionId={me.faction} /> : null)}
-      {/* the Banner's private chat: signed-in, sworn players of the live war only */}
-      {live && me && <WarCouncil faction={me.faction} />}
-      <TheWar scores={world.scores} lastHour={world.lastHour} myFaction={me?.faction ?? null} />
-      <p className="mt-6 text-[11px] text-parchment/35">{footnote}</p>
     </>
   );
+  // the Banner's private chat (signed-in, sworn players of the live war only) and the state of the war:
+  // in the drawer on phones, under the map on larger screens
+  const council = live && me ? <WarCouncil faction={me.faction} /> : null;
+  const war = <TheWar scores={world.scores} lastHour={world.lastHour} myFaction={me?.faction ?? null} />;
+  const note = <p className="mt-6 text-[11px] text-parchment/35">{footnote}</p>;
 
   return (
-    <div className="flex h-dvh flex-col bg-charcoal text-parchment">
+    // Phones: one screen, the panel in a drawer. Larger screens: header + map fill the window on
+    // arrival, and the page scrolls on to the War Council and The War, under the map.
+    <div className="leather-bg relative flex flex-col text-parchment max-md:h-dvh md:min-h-dvh">
+      <div className="leather-vignette" aria-hidden />
       <TopBar seasonNumber={world.season.number} seasonName={world.season.name} endsAt={world.season.endsAt}>
-        <MiniBanners scores={world.scores} myFaction={me?.faction ?? null} onPick={() => router.push("/ranking")} />
+        <MiniBanners
+          scores={world.scores}
+          myFaction={me?.faction ?? null}
+          onPick={() => router.push("/ranking")}
+          gains={scoreTick ? { at: scoreTick.at, by: scoreTick.gains } : undefined}
+        />
       </TopBar>
-      <div className="relative flex min-h-0 flex-1">
+      <div className="relative z-[1] flex min-h-0 flex-1 md:h-[calc(100dvh-160px)] md:flex-none">
         <main className="relative min-w-0 flex-1">
           <MapCanvas
             cells={cells}
@@ -320,6 +380,8 @@ export default function MapClient() {
             }
             extent={FRAMED_EXTENT}
             underlay={{ src: "/map/sea-surround.webp", rect: FRAME_RECT }}
+            frame={FRAME_RECT}
+            sheen={scoreTick ? { at: scoreTick.at, cells: scoreTick.cells } : undefined}
             fadeRect={RIDER_RECT}
             highlight={guide.step === "pick" || guide.step === "deploy" ? targets : undefined}
           />
@@ -354,7 +416,7 @@ export default function MapClient() {
         </main>
 
         {/* desktop: right panel */}
-        <aside className="hidden w-[360px] shrink-0 overflow-y-auto border-l border-gold/30 bg-[#191613] p-5 md:block lg:w-[440px] lg:p-7">{panel}</aside>
+        <aside className="my-3 mr-3 hidden w-[360px] shrink-0 overflow-y-auto rounded-md border border-gold/30 bg-[#191613]/95 p-5 shadow-[0_14px_36px_rgba(0,0,0,0.6),0_2px_6px_rgba(0,0,0,0.5)] md:block lg:w-[440px] lg:p-7">{panel}</aside>
 
         {/* mobile: bottom drawer */}
         <div
@@ -382,10 +444,26 @@ export default function MapClient() {
           </button>
           <div className="max-h-[62dvh] overflow-y-auto px-4 pb-6 [&>section:first-child]:mt-0 [&>section:first-child]:border-t-0 [&>section:first-child]:pt-0">
             {guide.step && drawerOpen && <GuideCard inline step={guide.step} cell={selected} onSkip={guide.finish} />}
-            {cellPanel ?? panel}
+            {cellPanel ?? (
+              <>
+                {panel}
+                {council}
+                {war}
+                {note}
+              </>
+            )}
           </div>
         </div>
       </div>
+
+      {/* larger screens: under the map */}
+      <section className="relative z-[1] hidden border-t border-gold/40 md:block">
+        <div className={`mx-auto grid gap-x-10 px-6 pb-12 pt-4 ${council ? "max-w-6xl lg:grid-cols-2" : "max-w-3xl"}`}>
+          {council && <div>{council}</div>}
+          <div>{war}</div>
+        </div>
+        <div className={`mx-auto px-6 pb-8 ${council ? "max-w-6xl" : "max-w-3xl"}`}>{note}</div>
+      </section>
       {knell && <KnellOverlay season={knell} onClose={closeKnell} />}
       {capturing && <CaptureDialog api={mapApi} season={world.season} scores={world.scores} onClose={() => setCapturing(false)} />}
     </div>

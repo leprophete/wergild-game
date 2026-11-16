@@ -4,11 +4,11 @@ import { useEffect, useState } from "react";
 
 /**
  * Optional sounds (SPEC "Son"): quill scratch on deploy, drum roll on conquest, hunting horn
- * when an event begins, the knell at the end of a season. OFF by default, remembered per
+ * when an event begins, the knell at the end of a season, and one bell stroke at each hourly score. OFF by default, remembered per
  * browser. Synthesised with Web Audio: no file to download, nothing plays until the player
  * has switched sound on (which is also the user gesture browsers require).
  */
-export type Cue = "quill" | "drum" | "horn" | "knell";
+export type Cue = "quill" | "drum" | "horn" | "knell" | "bell";
 
 const KEY = "wg_sound";
 let ctx: AudioContext | null = null;
@@ -183,6 +183,30 @@ function knell(a: AudioContext, t: number) {
   }
 }
 
+/** The hourly score: one stroke of a small bell (brighter and shorter than the knell). */
+function bell(a: AudioContext, t: number) {
+  const out = master(a, 0.16);
+  const partials: [number, number, number][] = [
+    [1, 1, 2.6],
+    [2, 0.5, 1.8],
+    [2.4, 0.35, 1.4],
+    [3, 0.25, 1.1],
+    [4.2, 0.15, 0.7],
+  ];
+  for (const [m, amp, decay] of partials) {
+    const o = a.createOscillator();
+    o.type = "sine";
+    o.frequency.value = 523.25 * m;
+    const g = a.createGain();
+    g.gain.setValueAtTime(0, t);
+    g.gain.linearRampToValueAtTime(amp, t + 0.005);
+    g.gain.exponentialRampToValueAtTime(0.0008, t + decay);
+    o.connect(g).connect(out);
+    o.start(t);
+    o.stop(t + decay + 0.1);
+  }
+}
+
 const lastPlayed: Partial<Record<Cue, number>> = {};
 
 /** Plays a cue if sound is on (and not the same cue within the last second). */
@@ -194,5 +218,5 @@ export function play(cue: Cue) {
   if (now - (lastPlayed[cue] ?? 0) < 1000) return;
   lastPlayed[cue] = now;
   const t = a.currentTime + 0.02;
-  ({ quill, drum, horn, knell })[cue](a, t);
+  ({ quill, drum, horn, knell, bell })[cue](a, t);
 }

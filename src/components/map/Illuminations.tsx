@@ -16,6 +16,11 @@ export function MapIlluminations({ title, sub }: { title: string; sub: string })
   const k = COMPASS_ON_FRAME;
   return (
     <>
+      {/* the map lies on the leather: a soft shadow under the frame (a plain box: cheap to blur) */}
+      <div
+        className="absolute rounded-[40px] shadow-[0_40px_90px_rgba(0,0,0,0.75),0_10px_26px_rgba(0,0,0,0.55)]"
+        style={{ ...box(FRAME_RECT), left: FRAME_RECT.x0 + 30, top: FRAME_RECT.y0 + 30, width: FRAME_RECT.x1 - FRAME_RECT.x0 - 60, height: FRAME_RECT.y1 - FRAME_RECT.y0 - 60 }}
+      />
       <img src="/ornaments/web/map_frame.webp" alt="" draggable={false} className="absolute max-w-none select-none" style={box(FRAME_RECT)} />
 
       {/* the season cartouche, on the bottom band */}

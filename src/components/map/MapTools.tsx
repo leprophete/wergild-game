@@ -9,7 +9,7 @@ const btn =
 export function MapTools({ onCapture }: { onCapture: () => void }) {
   const [sound, setSound] = useSoundSetting();
   return (
-    <div className="absolute right-2.5 top-[54px] z-10 flex flex-col gap-1.5 md:right-[68px] md:top-3 md:flex-row">
+    <div className="absolute right-2.5 top-[54px] z-10 flex flex-col gap-1.5 md:right-3 md:top-3 md:flex-row">
       <button className={btn} onClick={onCapture} aria-label="Capture the map to share on X" title="Capture the map">
         <svg viewBox="0 0 24 24" className="h-[18px] w-[18px]" fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinejoin="round">
           <path d="M4 8h3l1.6-2.4h6.8L17 8h3v11H4z" />

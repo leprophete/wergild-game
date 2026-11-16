@@ -6,6 +6,8 @@ import { FACTIONS, type FactionId } from "@/lib/factions";
 import { ConnectButton } from "@/components/wallet/ConnectButton";
 import { SiteNav } from "@/components/SiteNav";
 import { useNow } from "@/lib/useNow";
+import { useEffect, useRef } from "react";
+import { onTick } from "@/lib/ticker";
 
 /** Only this span re-renders every second. */
 export function Countdown({ endsAt }: { endsAt: number }) {
@@ -42,9 +44,9 @@ export function TopBar({
   children?: React.ReactNode;
 }) {
   return (
-    <header className="relative z-30 flex shrink-0 flex-col border-b border-gold/40 bg-charcoal lg:h-[196px] lg:flex-row lg:items-start">
+    <header className="relative z-30 flex shrink-0 flex-col border-b border-gold/40 bg-charcoal md:h-[160px] md:bg-transparent">
       <div className="pointer-events-none absolute inset-x-0 bottom-[3px] h-px bg-gold/20" />
-      <div className="flex h-12 min-w-0 items-center gap-3 px-3 max-md:pr-36 md:px-5 lg:h-14 lg:max-w-[calc(50%-300px)] 2xl:max-w-[calc(50%-480px)]">
+      <div className="flex h-12 min-w-0 items-center gap-3 px-3 max-md:pr-36 md:pr-48 md:pl-5">
         <Link href="/" className="shrink-0 font-display text-lg font-bold tracking-[0.12em] text-gold md:text-xl">
           $WERGILD
         </Link>
@@ -53,19 +55,21 @@ export function TopBar({
           <SiteNav compact />
         </div>
         <div className="hidden h-6 w-px shrink-0 bg-gold/30 sm:block" />
+        {/* the season, never cut: its name on md+ only (phones keep it on the map's cartouche) */}
         <div className="min-w-0 leading-tight">
-        <div className="truncate font-display text-[11px] tracking-[0.2em] text-parchment/90 md:text-xs">
-          SEASON {roman(seasonNumber)} · {seasonName.toUpperCase()}
-        </div>
-        <div className="whitespace-nowrap font-mono text-[11px] text-parchment/60 md:text-xs" suppressHydrationWarning>
-          <span className="hidden sm:inline">The Knell in </span>
-          <Countdown endsAt={endsAt} />
-        </div>
+          <div className="whitespace-nowrap font-display text-[11px] tracking-[0.2em] text-parchment/90 md:text-xs">
+            SEASON {roman(seasonNumber)}
+            <span className="hidden md:inline"> · {seasonName.toUpperCase()}</span>
+          </div>
+          <div className="whitespace-nowrap font-mono text-[11px] text-parchment/60 md:text-xs" suppressHydrationWarning>
+            <span className="hidden sm:inline">The Knell in </span>
+            <Countdown endsAt={endsAt} />
+          </div>
         </div>
       </div>
-      <ConnectButton className="absolute right-3 top-2 z-10 md:right-5 md:top-3" />
-      {/* banner rail: its own row on mobile, centred in the header on desktop */}
-      <div className="relative h-[132px] md:h-[192px] lg:pointer-events-none lg:absolute lg:inset-x-0 lg:top-0 lg:h-full">{children}</div>
+      <ConnectButton className="absolute right-3 top-2 z-10 md:right-5" />
+      {/* banner rail: its own row, under the title */}
+      <div className="relative h-[132px] md:h-[112px]">{children}</div>
     </header>
   );
 }
@@ -97,18 +101,42 @@ export function MiniBanners({
   scores,
   myFaction,
   onPick,
+  gains,
 }: {
   scores: Record<FactionId, number>;
   myFaction: FactionId | null;
   onPick?: (f: FactionId) => void;
+  /** the last hourly score: "+N" in ink rises over each Banner that scored */
+  gains?: { at: number; by: Partial<Record<FactionId, number>> };
 }) {
+  // the banners sway on the page's slow clock (15 frames a second, the same frames as the
+  // living map), only while the rail is on screen and motion is allowed
+  const railRef = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    const el = railRef.current;
+    if (!el || window.matchMedia("(prefers-reduced-motion: reduce)").matches) return;
+    let ticket: ReturnType<typeof onTick> | null = null;
+    const io = new IntersectionObserver(([e]) => {
+      if (e.isIntersecting && !ticket)
+        ticket = onTick(15, (t) => el.style.setProperty("--sway", `${((t / 6000) * Math.PI * 2) % (Math.PI * 2)}rad`));
+      else if (!e.isIntersecting && ticket) {
+        ticket.stop();
+        ticket = null;
+      }
+    });
+    io.observe(el);
+    return () => {
+      io.disconnect();
+      ticket?.stop();
+    };
+  }, []);
   const ranked = FACTIONS.map((f, i) => ({ f, i }))
     .sort((a, b) => scores[b.f.id] - scores[a.f.id] || a.i - b.i)
     .map((e) => e.f);
   const leader = ranked[0];
   const leads = scores[leader.id] > 0;
   return (
-    <div className="pointer-events-none absolute left-1/2 top-0 flex -translate-x-1/2 items-start gap-1 md:gap-2">
+    <div ref={railRef} className="pointer-events-none absolute left-1/2 top-0 flex -translate-x-1/2 items-start gap-1 pt-1 md:gap-1.5">
       <div className="absolute -inset-x-3 top-[3px] h-[3px] rounded-full bg-gradient-to-r from-transparent via-gold/70 to-transparent" />
       {ranked.map((f, i) => {
         const mine = f.id === myFaction;
@@ -116,34 +144,41 @@ export function MiniBanners({
         return (
           <button
             key={f.id}
+            data-banner={f.id}
             onClick={() => onPick?.(f.id)}
-            className="pointer-events-auto group flex w-[68px] flex-col items-center md:w-[128px] 2xl:w-[196px]"
+            className="pointer-events-auto group relative flex w-[68px] flex-col items-center md:w-[128px] lg:w-auto lg:px-2"
             title={`#${i + 1} ${f.name} · ${pts} pts`}
             aria-label={`Rank ${i + 1}: ${f.name}, ${pts} points${mine ? " (your Banner)" : ""}`}
           >
-            <div className="flex h-3 items-end md:h-[14px]">{i === 0 && leads ? <Crown /> : null}</div>
-            <div className="banner-sway" style={{ animationDelay: `${-i * 0.9}s` }}>
+            {/* the crown sits inside the rail, never cut by the top of the window */}
+            <div className="relative z-10 flex h-3 items-end md:h-[14px]">{i === 0 && leads ? <Crown /> : null}</div>
+            {gains?.by[f.id] ? (
+              <span
+                key={gains.at}
+                aria-hidden
+                className="score-rise pointer-events-none absolute left-1/2 top-[38%] z-20 font-fell text-[20px] font-bold italic text-[#f0dfae]"
+              >
+                +{gains.by[f.id]!.toLocaleString("en-US")}
+              </span>
+            ) : null}
+            <div className="banner-sway-js" style={{ "--sway-at": `${(i * 0.9 * Math.PI * 2) / 6}rad` } as React.CSSProperties}>
               {/* eslint-disable-next-line @next/next/no-img-element */}
               <img
                 src={f.banner}
                 alt=""
                 draggable={false}
-                className={`h-[80px] w-auto md:h-[134px] ${
+                className={`h-[80px] w-auto md:h-[64px] lg:h-[76px] ${
                   mine
                     ? "drop-shadow-[0_0_6px_rgba(232,196,104,0.95)] [filter:drop-shadow(0_0_6px_rgba(232,196,104,0.95))_drop-shadow(0_0_14px_rgba(201,162,75,0.7))]"
                     : "drop-shadow-[0_4px_6px_rgba(0,0,0,0.6)]"
                 }`}
               />
             </div>
-            <div
-              className={`mt-0.5 text-center leading-tight ${mine ? "text-gold" : "text-parchment/85"}`}
-            >
-              <span className="block font-display text-[9px] leading-[10px] tracking-[0.04em] md:inline md:whitespace-nowrap md:text-[12px] md:leading-tight md:tracking-[0.06em]">{f.name}</span>
-              {/* one line "The Goblins · 120 pts" when there is room, two lines otherwise */}
-              <span className="hidden text-parchment/45 2xl:inline"> · </span>
-              <span className="block whitespace-nowrap font-mono text-[10px] text-parchment/75 md:text-[12px] 2xl:inline">
-                {pts} pts
-              </span>
+            {/* phones and tablets: two lines; from lg: "The Goblins · 18,917 pts" on one line */}
+            <div className={`mt-0.5 text-center leading-tight lg:whitespace-nowrap ${mine ? "text-gold" : "text-parchment/85"}`}>
+              <span className="block font-display text-[9px] leading-[10px] tracking-[0.04em] md:text-[11px] md:leading-tight lg:inline lg:tracking-[0.05em]">{f.name}</span>
+              <span className="hidden text-parchment/45 lg:inline"> · </span>
+              <span className="block whitespace-nowrap font-mono text-[10px] text-parchment/75 md:text-[11px] lg:inline">{pts} pts</span>
             </div>
           </button>
         );

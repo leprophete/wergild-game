@@ -148,7 +148,10 @@ export function WarCouncil({ faction }: { faction: FactionId }) {
               const el = e.currentTarget;
               stick.current = el.scrollHeight - el.scrollTop - el.clientHeight < 40;
             }}
-            className="h-72 space-y-2.5 overflow-y-auto pr-1 font-fell text-[16px] leading-snug"
+            // compact while the table is empty (≈ 200 px in all), grows with the talk up to 18 rem
+            className={`space-y-2.5 overflow-y-auto pr-1 font-fell text-[16px] leading-snug ${
+              loaded && messages.length ? "max-h-72 min-h-24" : ""
+            }`}
             aria-live="polite"
           >
             {!loaded ? (

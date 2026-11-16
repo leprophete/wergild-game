@@ -27,18 +27,41 @@ body {
 }
 
 /* Banners hang from the top and sway very gently, like cloth. */
+/* A sine sway, in 8 segments (each run in small steps, below). */
 @keyframes banner-sway {
-  0%,
-  100% {
+  0% {
     transform: rotate(-0.9deg) skewX(0.4deg);
+  }
+  12.5% {
+    transform: rotate(-0.636deg) skewX(0.283deg);
+  }
+  25% {
+    transform: rotate(0deg) skewX(0deg);
+  }
+  37.5% {
+    transform: rotate(0.636deg) skewX(-0.283deg);
   }
   50% {
     transform: rotate(0.9deg) skewX(-0.4deg);
   }
+  62.5% {
+    transform: rotate(0.636deg) skewX(-0.283deg);
+  }
+  75% {
+    transform: rotate(0deg) skewX(0deg);
+  }
+  87.5% {
+    transform: rotate(-0.636deg) skewX(0.283deg);
+  }
+  100% {
+    transform: rotate(-0.9deg) skewX(0.4deg);
+  }
 }
 .banner-sway {
   transform-origin: 50% 0;
-  animation: banner-sway 6s ease-in-out infinite;
+  /* ~15 steps a second (11 per 0.75 s segment): the sway is slow enough to look smooth, and the
+     page is no longer recomposed 60 times a second for it (it was the map page's main CPU cost) */
+  animation: banner-sway 6s steps(11, jump-none) infinite;
 }
 
 
@@ -140,5 +163,109 @@ body {
   }
   .grimoire-hint {
     animation: none;
+  }
+}
+
+/* The map page: dark tooled leather (a 24 KB seamless tile, scripts/gen-leather.mjs) under a
+   fixed vignette. The vignette is its own composited layer: scrolling never repaints it. */
+.leather-bg {
+  background: #1d150f url(/ornaments/web/leather.webp) repeat;
+  background-size: 512px 512px;
+}
+.leather-vignette {
+  position: fixed;
+  inset: 0;
+  z-index: 0;
+  pointer-events: none;
+  background:
+    radial-gradient(ellipse 75% 70% at 50% 45%, transparent 45%, rgba(8, 5, 3, 0.55) 85%, rgba(5, 3, 2, 0.8) 100%),
+    linear-gradient(rgba(10, 7, 4, 0.25), rgba(10, 7, 4, 0.25));
+}
+
+/* Brass buttons (the map's zoom column): a turned brass knob, engraved glyph. */
+.brass-btn {
+  display: grid;
+  place-items: center;
+  width: 36px;
+  height: 36px;
+  border-radius: 9999px;
+  border: 1px solid #3a2810;
+  color: #2a1a08;
+  font-weight: 700;
+  line-height: 1;
+  text-shadow: 0 1px 0 rgba(255, 236, 190, 0.55);
+  background: radial-gradient(circle at 35% 30%, #f4dc98 0%, #d3a94f 38%, #a77a2c 70%, #6e4c1a 100%);
+  box-shadow:
+    inset 0 1px 1px rgba(255, 244, 210, 0.7),
+    inset 0 -2px 3px rgba(60, 36, 8, 0.55),
+    0 0 0 2px rgba(20, 12, 6, 0.55),
+    0 3px 6px rgba(0, 0, 0, 0.6);
+  transition: filter 0.15s;
+}
+.brass-btn:hover {
+  filter: brightness(1.12);
+}
+.brass-btn:active {
+  filter: brightness(0.92);
+  box-shadow:
+    inset 0 2px 3px rgba(60, 36, 8, 0.6),
+    0 0 0 2px rgba(20, 12, 6, 0.55),
+    0 1px 2px rgba(0, 0, 0, 0.6);
+}
+.brass-btn:focus-visible {
+  outline: 2px solid #e8c468;
+  outline-offset: 2px;
+}
+
+/* The hourly score: "+N" written in ink rises over a banner and fades (1.8 s, once). */
+@keyframes score-rise {
+  0% {
+    opacity: 0;
+    transform: translate(-50%, 10px) scale(0.9);
+  }
+  15% {
+    opacity: 1;
+  }
+  70% {
+    opacity: 1;
+  }
+  100% {
+    opacity: 0;
+    transform: translate(-50%, -38px) scale(1.05);
+  }
+}
+.score-rise {
+  transform: translate(-50%, 0);
+  opacity: 0;
+  white-space: nowrap;
+  text-shadow:
+    0 0 2px #1a0f08,
+    0 1px 0 #1a0f08,
+    0 0 8px rgba(0, 0, 0, 0.9);
+  animation: score-rise 1.8s ease-out forwards;
+}
+@media (prefers-reduced-motion: reduce) {
+  /* nothing moves: the number appears, stays a moment, and fades out in place */
+  @keyframes score-still {
+    0%, 80% { opacity: 1; }
+    100% { opacity: 0; }
+  }
+  .score-rise {
+    animation: score-still 2.4s linear forwards;
+  }
+}
+
+/* The map's miniature banners: the same sway, driven by the page's slow clock (--sway, set
+   15 times a second by MiniBanners) instead of a 60 fps CSS animation. */
+.banner-sway-js {
+  transform-origin: 50% 0;
+  /* its own layer: a new angle is a compositor move, never a repaint of the shadowed banner */
+  will-change: transform;
+  transform: rotate(calc(-0.9deg * cos(var(--sway, 0rad) + var(--sway-at, 0rad))))
+    skewX(calc(0.4deg * cos(var(--sway, 0rad) + var(--sway-at, 0rad))));
+}
+@media (prefers-reduced-motion: reduce) {
+  .banner-sway-js {
+    transform: none;
   }
 }

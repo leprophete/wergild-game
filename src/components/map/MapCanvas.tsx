@@ -7,7 +7,6 @@ import { rankedForces, type CellState, type GameEvent } from "@/lib/map/state";
 import { STATIC_CELLS, cellLabel } from "@/lib/map/layout";
 import {
   CELL,
-  CHARCOAL,
   WORLD_H,
   WORLD_W,
   buildOverlayIndex,
@@ -33,6 +32,7 @@ import {
 } from "@/lib/map/render";
 import { LEVEL_RES, MAX_STRETCH, WorldImagery, type WorldRect } from "@/lib/map/imagery";
 import { signalMapReady } from "./MapLoader";
+import { Ambient } from "@/lib/map/ambient";
 
 interface Props {
   cells: CellState[];
@@ -60,6 +60,10 @@ interface Props {
   fadeRect?: WorldRect;
   /** Drawn under the map, with the overlay only: the sea between the map and its frame. */
   underlay?: { src: string; rect: WorldRect };
+  /** The frame's outer rectangle (world units): the zoom buttons stand just outside its right edge. */
+  frame?: WorldRect;
+  /** The hourly score: a golden sheen sweeps these cells once (a new `at` replays it). */
+  sheen?: { at: number; cells: number[] };
 }
 
 /** The overlay is shown, and the view framed, from this width up (Tailwind md). */
@@ -76,6 +80,8 @@ interface View {
   ty: number;
 }
 
+/** Wide screens: room kept right of the framed map for the zoom column (CSS px). */
+const ZOOM_GUTTER_PX = 52;
 /** Never more than this on screen per cell (CSS px), whatever the screen. */
 const MAX_ZOOM_CELL_PX = 140;
 /** Canvas backing store: devicePixelRatio, capped (memory on 3× phones). */
@@ -148,14 +154,39 @@ export default function MapCanvas(props: Props) {
   /** The world rectangle the view fits and pans within: the frame on wide screens, else the map. */
   const extent = (): WorldRect =>
     framedRef.current && propsRef.current.extent ? propsRef.current.extent : { x0: 0, y0: 0, x1: WORLD_W, y1: WORLD_H };
+  const zoomRef = useRef<HTMLDivElement>(null);
   const syncLayer = () => {
-    const el = layerRef.current;
-    if (!el) return;
     const v = viewRef.current;
-    el.style.transform = `translate(${v.tx}px, ${v.ty}px) scale(${v.s})`;
+    const el = layerRef.current;
+    if (el) el.style.transform = `translate(${v.tx}px, ${v.ty}px) scale(${v.s})`;
+    // the brass zoom column rides just outside the frame's right edge (kept on screen)
+    const z = zoomRef.current;
+    const f = propsRef.current.frame;
+    if (z && f) {
+      const { w, h } = sizeRef.current;
+      const x = Math.min(w - 44, Math.max(8, v.tx + f.x1 * v.s + 6));
+      const y = Math.min(h - 150, Math.max(inset() + 8, v.ty + (f.y0 + (f.y1 - f.y0) * 0.14) * v.s));
+      z.style.transform = `translate(${Math.round(x)}px, ${Math.round(y)}px)`;
+    }
   };
   const [ready, setReady] = useState(false);
   const pulseRef = useRef(0);
+
+  // --- the living layer (smoke, mist, glints, pennants, crow, score sheen) ---------
+  const ambientCanvasRef = useRef<HTMLCanvasElement>(null);
+  const ambientRef = useRef<Ambient | null>(null);
+  /** The ambient layer draws the (rippling) pennants: living, and no filter fog over the map. */
+  const ambientFlags = () => !!ambientRef.current?.isLiving && !indexRef.current.veil;
+  /** Living effects: wide screens (the framed map), not the home preview, motion allowed. */
+  const updateLiving = () => {
+    const a = ambientRef.current;
+    if (!a) return;
+    const on = framedRef.current && !propsRef.current.preview && !reducedMotion();
+    if (on !== a.isLiving) {
+      a.setLiving(on);
+      invalidate(); // the pennants change layer
+    }
+  };
 
   // --- render scheduler -----------------------------------------------------
   const sched = useRef({ raf: 0, full: false, region: new Set<number>() });
@@ -183,6 +214,7 @@ export default function MapCanvas(props: Props) {
       view,
       highlight: p.highlight,
       pulse: pulseRef.current,
+      pennants: !ambientFlags(),
     };
   };
 
@@ -230,8 +262,8 @@ export default function MapCanvas(props: Props) {
     const { dpr } = sizeRef.current;
     const v = viewRef.current;
     ctx.setTransform(1, 0, 0, 1, 0, 0);
-    ctx.fillStyle = CHARCOAL;
-    ctx.fillRect(0, 0, ctx.canvas.width, ctx.canvas.height);
+    // transparent around the map: the page's leather shows through
+    ctx.clearRect(0, 0, ctx.canvas.width, ctx.canvas.height);
     ctx.setTransform(dpr * v.s, 0, 0, dpr * v.s, dpr * v.tx, dpr * v.ty);
     const view = visibleRect();
     drawBase(ctx, view);
@@ -261,6 +293,7 @@ export default function MapCanvas(props: Props) {
       for (const n of [id - 1, id + 1, id - GRID_W, id + GRID_W]) if (n >= 0 && n < GRID_W * 30) touched.add(n);
     }
     ctx.clip();
+    ctx.clearRect(box.x0, box.y0, box.x1 - box.x0, box.y1 - box.y0);
     drawBase(ctx, box);
     animsRef.current = drawAnimations(ctx, animsRef.current, t);
     drawOverlay(ctx, overlayInput(Date.now(), visibleRect()), t, touched);
@@ -291,6 +324,8 @@ export default function MapCanvas(props: Props) {
     }
     s.full = false;
     s.region = new Set();
+    // the living layer follows the map in the same frame (pennants on pan and zoom)
+    ambientRef.current?.draw();
     // keep animating only the cells still in motion; repaint the ones that just ended once
     const alive = new Set(animsRef.current.map((a) => a.cell));
     const next = new Set<number>(alive);
@@ -307,10 +342,12 @@ export default function MapCanvas(props: Props) {
   };
 
   // --- view helpers ---------------------------------------------------------
+  /** Wide screens: a strip kept on the right of the framed map for the brass zoom column. */
+  const gutter = () => (framedRef.current && !propsRef.current.preview ? ZOOM_GUTTER_PX : 0);
   const fitScale = () => {
     const { w, h } = sizeRef.current;
     const e = extent();
-    return Math.min(w / (e.x1 - e.x0), (h - inset()) / (e.y1 - e.y0));
+    return Math.min((w - gutter()) / (e.x1 - e.x0), (h - inset()) / (e.y1 - e.y0));
   };
   /** The closest zoom that stays sharp: the 4× master, stretched at most MAX_STRETCH on this screen. */
   const maxScale = () => Math.min(MAX_ZOOM_CELL_PX / CELL, (LEVEL_RES.l4 * MAX_STRETCH) / sizeRef.current.dpr);
@@ -324,7 +361,8 @@ export default function MapCanvas(props: Props) {
     const mh = (e.y1 - e.y0) * s;
     const pad = 40;
     // screen position of the extent's top-left corner, centred when it fits, else kept in reach
-    const sx = mw <= w ? (w - mw) / 2 : Math.min(pad, Math.max(w - mw - pad, v.tx + e.x0 * s));
+    const g = gutter();
+    const sx = mw <= w - g ? (w - g - mw) / 2 : Math.min(pad, Math.max(w - mw - pad, v.tx + e.x0 * s));
     const sy =
       mh <= h - inset()
         ? inset() + (h - inset() - mh) / 2
@@ -446,6 +484,7 @@ export default function MapCanvas(props: Props) {
       if (!document.hidden && (indexRef.current.mine.length || indexRef.current.events.length)) invalidate();
     }, SLOW_TICK_MS);
     const onVisibility = () => {
+      ambientRef.current?.setVisible(!document.hidden);
       if (document.hidden) {
         cancelAnimationFrame(sc.raf);
         sc.raf = 0;
@@ -463,6 +502,40 @@ export default function MapCanvas(props: Props) {
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [ready]);
+
+  // --- the living layer: created once; paused off screen, hidden tab, reduced motion ---
+  useEffect(() => {
+    const cv = ambientCanvasRef.current;
+    const wrap = wrapRef.current;
+    if (!cv || !wrap || props.preview) return;
+    const a = new Ambient(cv, {
+      view: () => viewRef.current,
+      size: () => sizeRef.current,
+      zones: () => geoRef.current.zones,
+      pennants: ambientFlags,
+    });
+    ambientRef.current = a;
+    a.setVisible(!document.hidden);
+    updateLiving();
+    const io = new IntersectionObserver(([e]) => a.setOnscreen(e.isIntersecting), { threshold: 0 });
+    io.observe(wrap);
+    const mq = window.matchMedia("(prefers-reduced-motion: reduce)");
+    mq.addEventListener("change", updateLiving);
+    if (process.env.NODE_ENV !== "production") (window as unknown as { __wgAmbient: Ambient }).__wgAmbient = a;
+    return () => {
+      io.disconnect();
+      mq.removeEventListener("change", updateLiving);
+      a.destroy();
+      ambientRef.current = null;
+    };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+
+  // the hourly score: the sheen (never with reduced motion)
+  useEffect(() => {
+    if (!props.sheen || reducedMotion()) return;
+    ambientRef.current?.sheenOver(props.sheen.cells);
+  }, [props.sheen]);
 
   // --- the capture: the whole map drawn into another canvas -------------------
   useEffect(() => {
@@ -535,6 +608,7 @@ export default function MapCanvas(props: Props) {
       }
       const dpr = Math.min(MAX_DPR, window.devicePixelRatio || 1);
       sizeRef.current = { w: r.width, h: r.height, dpr };
+      updateLiving();
       canvas.width = Math.round(r.width * dpr);
       canvas.height = Math.round(r.height * dpr);
       if (!fittedRef.current && r.width > 0) {
@@ -746,6 +820,9 @@ export default function MapCanvas(props: Props) {
           {props.overlay}
         </div>
       )}
+      {!props.preview && (
+        <canvas ref={ambientCanvasRef} aria-hidden className="pointer-events-none absolute inset-0 z-[3] h-full w-full" />
+      )}
       <canvas
         ref={canvasRef}
         className="block h-full w-full touch-none select-none"
@@ -766,17 +843,21 @@ export default function MapCanvas(props: Props) {
         </div>
       )}
       {!props.preview && (
-      <div className="absolute right-[68px] top-14 z-10 hidden flex-col overflow-hidden rounded-md border border-gold/40 bg-charcoal/85 text-parchment shadow-lg md:flex">
-        <button className="h-9 w-9 text-lg hover:bg-gold/15" onClick={() => zoomBy(1.4)} aria-label="Zoom in">
-          +
-        </button>
-        <button className="h-9 w-9 border-t border-gold/25 text-lg hover:bg-gold/15" onClick={() => zoomBy(1 / 1.4)} aria-label="Zoom out">
-          −
-        </button>
-        <button className="h-9 w-9 border-t border-gold/25 text-xs hover:bg-gold/15" onClick={fit} aria-label="Fit map">
-          ⤢
-        </button>
-      </div>
+        <div
+          ref={zoomRef}
+          className="absolute left-0 top-0 z-10 hidden flex-col gap-1.5 md:flex"
+          style={{ transform: "translate(-200px, 0)" }}
+        >
+          <button className="brass-btn text-lg" onClick={() => zoomBy(1.4)} aria-label="Zoom in" title="Zoom in">
+            +
+          </button>
+          <button className="brass-btn text-lg" onClick={() => zoomBy(1 / 1.4)} aria-label="Zoom out" title="Zoom out">
+            −
+          </button>
+          <button className="brass-btn text-[13px]" onClick={fit} aria-label="Show the whole map" title="Whole map">
+            ⤢
+          </button>
+        </div>
       )}
     </div>
   );

@@ -452,18 +452,25 @@ function pennantBox(x: number, y: number, px: number): Box {
   return { x0: bx - 1.5 * px, y0: by - size * 1.08, x1: bx + size * 0.64, y1: by + px };
 }
 
-function pennant(ctx: Ctx, x: number, y: number, colour: string, px: number) {
+/**
+ * A small pennant on its pole. With `phase`, the cloth ripples (the ambient layer animates it):
+ * the free end moves more than the edge at the pole. Without it, the still flag of the cached map.
+ */
+export function pennant(ctx: Ctx, x: number, y: number, colour: string, px: number, phase?: number) {
   const size = PENNANT_PX * px;
   const pole = size;
   const bx = x - size * 0.15;
   const by = y + size * 0.45;
+  // offset of a point of the cloth, `d` = its distance from the pole (0..0.62 of the size)
+  const wy = (d: number) => (phase === undefined ? 0 : Math.sin(phase - d * 7) * size * 0.075 * (d / 0.62));
+  const wx = (d: number) => (phase === undefined ? 0 : -Math.abs(Math.sin(phase * 0.5)) * size * 0.05 * (d / 0.62));
   ctx.lineCap = "round";
   ctx.lineJoin = "round";
   ctx.beginPath();
   ctx.moveTo(bx, by - pole);
-  ctx.lineTo(bx + size * 0.62, by - pole + size * 0.17);
-  ctx.lineTo(bx + size * 0.2, by - pole + size * 0.28);
-  ctx.lineTo(bx + size * 0.5, by - pole + size * 0.42);
+  ctx.lineTo(bx + size * 0.62 + wx(0.62), by - pole + size * 0.17 + wy(0.62));
+  ctx.lineTo(bx + size * 0.2 + wx(0.2), by - pole + size * 0.28 + wy(0.2));
+  ctx.lineTo(bx + size * 0.5 + wx(0.5), by - pole + size * 0.42 + wy(0.5));
   ctx.lineTo(bx, by - pole + size * 0.48);
   ctx.closePath();
   ctx.fillStyle = colour;
@@ -499,6 +506,7 @@ function drawTerritoryMarks(
   geo: TerritoryGeometry,
   scale: number,
   crests: Partial<Record<FactionId, HTMLImageElement>>,
+  pennants = true,
 ) {
   if (!geo.zones.length) return;
   const px = 1 / scale;
@@ -516,8 +524,9 @@ function drawTerritoryMarks(
   ctx.restore();
   for (const z of geo.zones) {
     const m = z.marker;
-    if (m.kind === "pennant") pennant(ctx, m.x, m.y, FACTION_BY_ID[z.owner].color, px);
-    else if (m.kind === "crest") {
+    if (m.kind === "pennant") {
+      if (pennants) pennant(ctx, m.x, m.y, FACTION_BY_ID[z.owner].color, px);
+    } else if (m.kind === "crest") {
       const img = crests[z.owner];
       if (!img || !img.complete || !img.naturalWidth) continue;
       const w = (img.naturalWidth / img.naturalHeight) * m.size;
@@ -717,6 +726,8 @@ export interface OverlayInput {
   /** cells glowing gently (guided first deployment), and the glow phase 0..1 */
   highlight?: number[];
   pulse?: number;
+  /** false while the ambient layer draws the (rippling) pennants itself */
+  pennants?: boolean;
 }
 
 const inView = (id: number, v: OverlayInput["view"]) => {
@@ -735,7 +746,7 @@ export function drawOverlay(ctx: Ctx, o: OverlayInput, t: number, only?: Set<num
   const detail = detailAt(CELL * o.scale);
   const pick = (ids: number[]) => ids.filter((i) => (only ? only.has(i) : true) && inView(i, o.view));
 
-  drawTerritoryMarks(ctx, o.territory, o.scale, o.crests);
+  drawTerritoryMarks(ctx, o.territory, o.scale, o.crests, o.pennants !== false);
 
   if (index.veil) {
     ctx.fillStyle = "rgba(20,18,16,0.5)";
