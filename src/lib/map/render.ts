@@ -37,6 +37,7 @@ export function worldToCell(wx: number, wy: number): number | null {
 }
 
 type Ctx = CanvasRenderingContext2D;
+export const rgbaOf = (hex: string, a: number) => rgba(hex, a);
 const rgba = (hex: string, a: number) => {
   const n = parseInt(hex.slice(1), 16);
   return `rgba(${n >> 16},${(n >> 8) & 255},${n & 255},${a})`;
@@ -886,10 +887,12 @@ export function drawOverlay(ctx: Ctx, o: OverlayInput, t: number, only?: Set<num
 // ---------------------------------------------------------------------------
 // Animations (SPEC "Animations"), drawn over the final state, only on their cells:
 //   deploy   — pawns drawn with the quill (~400 ms)
-//   conquest — the old colour burns away from the edges, then the new colour flashes
+//   stamp    — the player's own deployment: an ink stamp crashes on the cell (300 ms), holds, then dries
+//   conquest — the new colour spreads like watercolour from the cell's centre (800 ms, drawn
+//              by MapCanvas under the decor: it needs the bare illustration)
 //   retreat  — the soldiers are struck through with a pen stroke and the wash fades
 // ---------------------------------------------------------------------------
-export type AnimKind = "deploy" | "conquest" | "retreat";
+export type AnimKind = "deploy" | "stamp" | "conquest" | "retreat";
 export interface CellAnim {
   cell: number;
   kind: AnimKind;
@@ -897,7 +900,7 @@ export interface CellAnim {
   to: FactionId | null;
   start: number;
 }
-export const ANIM_MS: Record<AnimKind, number> = { deploy: 1200, conquest: 1600, retreat: 1000 };
+export const ANIM_MS: Record<AnimKind, number> = { deploy: 1200, stamp: 1200, conquest: 800, retreat: 1000 };
 
 const total = (c: CellState) => Object.values(c.forces).reduce((s, v) => s + (v ?? 0), 0);
 
@@ -910,7 +913,7 @@ export function diffAnimations(prev: CellState[], next: CellState[], now: number
     if (!a || !b || STATIC_CELLS[i].terrain === "water") continue;
     const ta = total(a);
     const tb = total(b);
-    if (a.owner !== b.owner && a.owner && b.owner) out.push({ cell: i, kind: "conquest", from: a.owner, to: b.owner, start: now });
+    if (a.owner !== b.owner && b.owner) out.push({ cell: i, kind: "conquest", from: a.owner, to: b.owner, start: now });
     else if (tb > ta) out.push({ cell: i, kind: "deploy", from: a.owner, to: b.owner, start: now });
     else if (tb < ta) out.push({ cell: i, kind: "retreat", from: a.owner, to: b.owner, start: now });
   }
@@ -933,6 +936,53 @@ function pawns(ctx: Ctx, cx0: number, cy0: number, reveal: number) {
   ctx.restore();
 }
 
+/** A round seal of ink, darkened with the Banner's colour; a few splashes once it has landed. */
+function inkStamp(ctx: Ctx, x: number, y: number, scale: number, alpha: number, colour: string, seed: number, landed: boolean) {
+  if (alpha <= 0) return;
+  ctx.save();
+  ctx.translate(x, y);
+  ctx.scale(scale, scale);
+  ctx.globalAlpha = alpha;
+  // the Banner's colour, deepened towards the ink
+  const n = parseInt(colour.slice(1), 16);
+  const deep = (v: number) => Math.round(v * 0.55 + 42 * 0.45);
+  const ink = `rgb(${deep(n >> 16)},${deep((n >> 8) & 255)},${deep(n & 255)})`;
+  ctx.fillStyle = `rgba(${deep(n >> 16)},${deep((n >> 8) & 255)},${deep(n & 255)},0.22)`;
+  ctx.beginPath();
+  ctx.arc(0, 0, 13, 0, Math.PI * 2);
+  ctx.fill();
+  ctx.strokeStyle = ink;
+  ctx.fillStyle = ink;
+  ctx.lineWidth = 2.8;
+  ctx.beginPath();
+  ctx.arc(0, 0, 13, 0, Math.PI * 2);
+  ctx.stroke();
+  ctx.lineWidth = 1.1;
+  ctx.beginPath();
+  ctx.arc(0, 0, 9.5, 0, Math.PI * 2);
+  ctx.stroke();
+  // a cross pattée in the middle
+  ctx.beginPath();
+  for (let i = 0; i < 4; i++) {
+    ctx.rotate(Math.PI / 2);
+    ctx.moveTo(0, 0);
+    ctx.lineTo(-3.2, -7.5);
+    ctx.lineTo(3.2, -7.5);
+    ctx.closePath();
+  }
+  ctx.fill();
+  if (landed) {
+    for (let i = 0; i < 6; i++) {
+      const a = seed * 1.7 + i * 1.13;
+      const d = 15.5 + ((seed * 7 + i * 5) % 5);
+      ctx.beginPath();
+      ctx.arc(Math.cos(a) * d, Math.sin(a) * d, 0.6 + ((i * 3 + seed) % 3) * 0.45, 0, Math.PI * 2);
+      ctx.fill();
+    }
+  }
+  ctx.restore();
+}
+
 export function drawAnimations(ctx: Ctx, anims: CellAnim[], now: number): CellAnim[] {
   const alive: CellAnim[] = [];
   for (const a of anims) {
@@ -949,24 +999,14 @@ export function drawAnimations(ctx: Ctx, anims: CellAnim[], now: number): CellAn
       ctx.globalAlpha = dt < 900 ? 1 : 1 - (dt - 900) / 300;
       pawns(ctx, mx, my, Math.min(1, dt / 400));
       ctx.globalAlpha = 1;
+    } else if (a.kind === "stamp") {
+      // falls from above (bigger, faint), crashes at 300 ms, then the ink dries away
+      const k = ease(dt / 300);
+      const scale = 1 + 0.9 * (1 - k);
+      const alpha = dt < 300 ? 0.25 + 0.65 * k : dt < 700 ? 0.9 : 0.9 * (1 - ease((dt - 700) / 500));
+      inkStamp(ctx, mx, my, scale, alpha, a.to ? FACTION_BY_ID[a.to].color : INK, a.cell, dt >= 300);
     } else if (a.kind === "conquest") {
-      // the old colour burns from the edges inward, then the new frontier stands
-      const burn = dt / 900;
-      if (burn < 1 && a.from) {
-        const inset = ease(burn) * (CELL / 2);
-        ctx.fillStyle = rgba(FACTION_BY_ID[a.from].color, 0.45 * (1 - burn));
-        ctx.fillRect(x + inset, y + inset, CELL - inset * 2, CELL - inset * 2);
-        ctx.strokeStyle = `rgba(120,40,10,${0.85 * (1 - burn)})`;
-        ctx.lineWidth = 2.2;
-        ctx.strokeRect(x + inset, y + inset, CELL - inset * 2, CELL - inset * 2);
-        ctx.strokeStyle = `rgba(230,120,40,${0.6 * (1 - burn)})`;
-        ctx.lineWidth = 1;
-        ctx.strokeRect(x + inset + 1.2, y + inset + 1.2, CELL - inset * 2 - 2.4, CELL - inset * 2 - 2.4);
-      } else if (a.to) {
-        // the new Banner's colour flashes once on the cell
-        ctx.fillStyle = rgba(FACTION_BY_ID[a.to].color, 0.35 * (1 - ease((dt - 900) / 700)));
-        ctx.fillRect(x, y, CELL, CELL);
-      }
+      // drawn by MapCanvas (drawWashes), under the decor
     } else {
       // retreat: soldiers struck through, the wash fades
       const t = dt / dur;

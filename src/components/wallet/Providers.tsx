@@ -7,6 +7,7 @@ import { clusterApiUrl } from "@solana/web3.js";
 import { SOLANA_CLUSTER } from "@config/game";
 import { SessionProvider } from "./SessionProvider";
 import { WalletModalProvider } from "./WalletModal";
+import { FactionAccent } from "@/components/FactionAccent";
 
 /**
  * Phantom, Solflare and Backpack all implement the Wallet Standard, so the adapter
@@ -23,6 +24,7 @@ export default function Providers({ children }: { children: React.ReactNode }) {
     <ConnectionProvider endpoint={endpoint}>
       <WalletProvider wallets={[]} autoConnect onError={onError}>
         <SessionProvider>
+          <FactionAccent />
           <WalletModalProvider>{children}</WalletModalProvider>
         </SessionProvider>
       </WalletProvider>

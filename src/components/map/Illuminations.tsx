@@ -8,7 +8,7 @@ const INK = "#2A1F14";
 /**
  * The map's illuminations, positioned in world units inside MapCanvas's overlay layer (which
  * follows pan and zoom and never catches the pointer): the frame, the season cartouche and the
- * compass rose on its bands, and the rider who fades to 25 % while the mouse is over him
+ * compass rose on its bands, and the rider (bottom-left, from 1200 px) who fades to 25 % while the mouse is over him
  * (MapCanvas sets data-fade on the layer).
  */
 export function MapIlluminations({ title, sub }: { title: string; sub: string }) {
@@ -62,7 +62,7 @@ export function MapIlluminations({ title, sub }: { title: string; sub: string })
         src="/ornaments/web/map_rider.webp"
         alt=""
         draggable={false}
-        className="map-rider absolute max-w-none -scale-x-100 select-none drop-shadow-[0_8px_14px_rgba(0,0,0,0.55)]"
+        className="map-rider absolute max-w-none select-none drop-shadow-[0_8px_14px_rgba(0,0,0,0.55)]"
         style={box(RIDER_RECT)}
       />
     </>

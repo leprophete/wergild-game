@@ -14,6 +14,8 @@ export interface MapPayload {
   scores: Record<FactionId, number>;
   /** points of the last scored hour, per Banner */
   lastHour: Record<FactionId, number>;
+  /** the last scored hours (newest first, 8 at most): [hour (ms), points per Banner index] — the Chronicle */
+  hours?: [number, number[]][];
   generatedAt: number;
 }
 
@@ -76,7 +78,20 @@ export async function loadMapPayload(sb: SupabaseClient): Promise<MapPayload | n
     if (t.hour === latest) lastHour[t.faction_id as FactionId] = t.points;
   }
 
+  // the Chronicle: the last 8 scored hours
+  const byHour = new Map<string, number[]>();
+  for (const t of ticks) {
+    const row = byHour.get(t.hour) ?? FACTION_IDS.map(() => 0);
+    row[fIndex(t.faction_id)] += t.points;
+    byHour.set(t.hour, row);
+  }
+  const hours = [...byHour.entries()]
+    .sort((a, b) => (a[0] < b[0] ? 1 : -1))
+    .slice(0, 8)
+    .map(([h, pts]) => [Date.parse(h), pts] as [number, number[]]);
+
   return {
+    hours,
     season: {
       id: season.id,
       number: season.number,

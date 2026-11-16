@@ -94,7 +94,7 @@ export function GuideCard({
       className={
         inline
           ? "mb-4 rounded-md border border-gold/70 bg-gold/[0.07] px-3 py-2.5 text-sm"
-          : "absolute inset-x-3 top-14 z-20 mx-auto max-w-md rounded-md border border-gold bg-charcoal/95 px-4 py-3 text-sm shadow-[0_8px_24px_rgba(0,0,0,0.6)]"
+          : "absolute inset-x-3 top-3 z-20 mx-auto max-w-md rounded-md border border-gold bg-charcoal/95 px-4 py-3 text-sm shadow-[0_8px_24px_rgba(0,0,0,0.6)]"
       }
     >
       <div className="flex items-center justify-between">

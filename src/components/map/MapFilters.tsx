@@ -11,7 +11,7 @@ const FILTERS: { id: FilterId; label: string; empty: string }[] = [
 ];
 
 /**
- * Filter bar. Clicking a filter toggles it: clicking the active one again turns it off
+ * Filter bar, above the map (left). Clicking a filter toggles it: clicking the active one again turns it off
  * and the map goes back to normal. When nothing matches, the map is not dimmed and a
  * short note says so.
  */
@@ -27,7 +27,7 @@ export function MapFilters({
 }) {
   const active = FILTERS.find((f) => f.id === value);
   return (
-    <div className="absolute left-11 top-3 z-10 flex flex-col items-start gap-1.5 md:left-[68px]">
+    <div className="relative flex min-w-0 items-center gap-2">
       <div className="flex gap-1 rounded-md border border-gold/30 bg-charcoal/85 p-1 shadow-lg backdrop-blur-sm" role="group" aria-label="Map filters">
         {FILTERS.map((f) => {
           const on = value === f.id;
@@ -47,7 +47,7 @@ export function MapFilters({
         })}
       </div>
       {active && matches === 0 && (
-        <div role="status" className="rounded-md border border-gold/25 bg-charcoal/85 px-2.5 py-1 font-fell text-[13px] italic text-parchment/80 shadow-lg">
+        <div role="status" className="truncate font-fell text-[13px] italic text-parchment/70 max-sm:absolute max-sm:left-0 max-sm:top-full max-sm:mt-1 max-sm:rounded-md max-sm:bg-charcoal/90 max-sm:px-2 max-sm:py-0.5">
           {active.empty}
         </div>
       )}

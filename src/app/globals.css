@@ -135,6 +135,12 @@ body {
 .map-illuminations[data-fade="1"] .map-rider {
   opacity: 0.25;
 }
+/* the rider spills out of the frame: only where there is room for him */
+@media (max-width: 1199px) {
+  .map-illuminations .map-rider {
+    display: none;
+  }
+}
 
 /* The ranking page: an old grimoire leaf (scripts/gen-grimoire-paper.mjs): mottled, stained,
    burnt at the edges. The sepia ink (#2A1F14) stays readable on every tone of it. */
@@ -255,17 +261,60 @@ body {
   }
 }
 
-/* The map's miniature banners: the same sway, driven by the page's slow clock (--sway, set
-   15 times a second by MiniBanners) instead of a 60 fps CSS animation. */
+/* The map's banners: each sways ±1.5° around its top, at its own pace (--period, 4–6 s) and
+   phase (--sway-at), driven by the page's slow clock (--t in seconds, set 15 times a second by
+   MiniBanners) instead of a 60 fps CSS animation. */
 .banner-sway-js {
   transform-origin: 50% 0;
   /* its own layer: a new angle is a compositor move, never a repaint of the shadowed banner */
   will-change: transform;
-  transform: rotate(calc(-0.9deg * cos(var(--sway, 0rad) + var(--sway-at, 0rad))))
-    skewX(calc(0.4deg * cos(var(--sway, 0rad) + var(--sway-at, 0rad))));
+  transform: rotate(calc(1.5deg * sin(calc(var(--t, 0) * 6.2832rad / var(--period, 5)) + var(--sway-at, 0rad))));
 }
 @media (prefers-reduced-motion: reduce) {
   .banner-sway-js {
     transform: none;
   }
+}
+
+/* The player's Banner colours the site (FactionAccent sets --faction-accent on <html> once a
+   sworn player is signed in; visitors keep the gold). */
+:root {
+  --faction-accent: #c9a24b;
+  --faction-accent-text: color-mix(in srgb, var(--faction-accent) 62%, #efe4c8);
+  --faction-tint: 0;
+}
+html[data-faction] {
+  --faction-tint: 0.6;
+}
+/* an ornament (image) tinted with the accent: the colour is laid over its own shape only */
+.accent-tint {
+  position: relative;
+  isolation: isolate;
+}
+.accent-tint::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  background: var(--faction-accent);
+  mix-blend-mode: color;
+  opacity: var(--faction-tint);
+  -webkit-mask: var(--tint-src) center / 100% 100% no-repeat;
+  mask: var(--tint-src) center / 100% 100% no-repeat;
+}
+.accent-border {
+  border-color: color-mix(in srgb, var(--faction-accent) 42%, transparent);
+}
+
+/* The Chronicle: a new line is written letter by letter (ChronicleLine), the caret a quill dot. */
+.chronicle-caret::after {
+  content: "";
+  display: inline-block;
+  width: 0.32em;
+  height: 0.32em;
+  margin-left: 0.15em;
+  border-radius: 9999px;
+  background: currentColor;
+  opacity: 0.6;
+  vertical-align: middle;
 }

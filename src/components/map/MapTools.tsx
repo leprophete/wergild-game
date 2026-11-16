@@ -5,11 +5,11 @@ import { useSoundSetting } from "@/lib/sound";
 const btn =
   "grid h-9 w-9 place-items-center rounded-md border border-gold/30 bg-charcoal/85 text-parchment/80 shadow-lg backdrop-blur-sm hover:border-gold/60 hover:text-gold";
 
-/** Top-right of the map: capture for X, and the optional sounds (off by default). */
+/** Above the map, on the right: capture for X, and the optional sounds (off by default). */
 export function MapTools({ onCapture }: { onCapture: () => void }) {
   const [sound, setSound] = useSoundSetting();
   return (
-    <div className="absolute right-2.5 top-[54px] z-10 flex flex-col gap-1.5 md:right-3 md:top-3 md:flex-row">
+    <div className="flex shrink-0 gap-1.5">
       <button className={btn} onClick={onCapture} aria-label="Capture the map to share on X" title="Capture the map">
         <svg viewBox="0 0 24 24" className="h-[18px] w-[18px]" fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinejoin="round">
           <path d="M4 8h3l1.6-2.4h6.8L17 8h3v11H4z" />

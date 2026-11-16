@@ -43,27 +43,31 @@ export function MapFrame() {
   );
 }
 
-/** Gilded band on top of a panel. */
+/** Gilded band on top of a panel (tinted with the player's Banner colour, if any). */
 export function PanelCrown({ className = "" }: { className?: string }) {
+  const src = "/ornaments/border_horizontal.png";
   return (
-    <img
-      src="/ornaments/border_horizontal.png"
-      alt=""
+    <span
       aria-hidden
-      className={`pointer-events-none mx-auto block h-auto w-full max-w-[300px] opacity-80 ${className}`}
-    />
+      className={`accent-tint pointer-events-none mx-auto block w-full max-w-[300px] opacity-80 ${className}`}
+      style={{ "--tint-src": `url(${src})` } as CSSProperties}
+    >
+      <img src={src} alt="" className="block h-auto w-full" />
+    </span>
   );
 }
 
-/** Winged divider between sections. */
+/** Winged divider between sections (tinted with the player's Banner colour, if any). */
 export function Divider({ className = "" }: { className?: string }) {
+  const src = "/ornaments/divider_wings.png";
   return (
-    <img
-      src="/ornaments/divider_wings.png"
-      alt=""
+    <span
       aria-hidden
-      className={`pointer-events-none clear-both mx-auto my-4 block h-auto w-[150px] opacity-70 ${className}`}
-    />
+      className={`accent-tint pointer-events-none clear-both mx-auto my-4 block w-[150px] opacity-70 ${className}`}
+      style={{ "--tint-src": `url(${src})` } as CSSProperties}
+    >
+      <img src={src} alt="" className="block h-auto w-full" />
+    </span>
   );
 }
 
