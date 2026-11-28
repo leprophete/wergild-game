@@ -1,6 +1,6 @@
 "use client";
 
-import { roman } from "@/lib/roman";
+import { seasonLabel, shownSeason } from "@/lib/season";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
 import { FACTIONS, FACTION_BY_ID, type FactionId } from "@/lib/factions";
@@ -9,10 +9,12 @@ import { generateFakeWorld } from "@/lib/map/fakeState";
 import { applyDeploy, applyWithdraw } from "@/lib/map/demoActions";
 import { payloadToCells } from "@/lib/map/remote";
 import { useLiveMap } from "@/lib/map/useLiveMap";
+import WarStrip from "./WarStrip";
+import WarTutorial, { HowTheWarWorks } from "./WarTutorial";
 import { playerForce, type CellState, type FeedEntry, type GameEvent, type PlayerState } from "@/lib/map/state";
 import { filterMatches, type MapFilter } from "@/lib/map/render";
 import { supabaseConfigured } from "@/lib/supabase/client";
-import MapCanvas, { type MapApi } from "./MapCanvas";
+import MapCanvas, { type FrameBox, type MapApi } from "./MapCanvas";
 import { MapTools } from "./MapTools";
 import { MapIlluminations } from "./Illuminations";
 import { FRAME_RECT, FRAMED_EXTENT, FRAMED_EXTENT_RIDER, MAP_RATIO, MAP_RATIO_RIDER, RIDER_RECT } from "@/lib/map/illuminations";
@@ -22,13 +24,15 @@ import { GuideCard, canDeployOn, deployTargets, useFirstDeployGuide } from "./Gu
 import { play } from "@/lib/sound";
 import { MiniBanners, TopBar } from "./TopBar";
 import { WarCouncil } from "./WarCouncil";
-import { CellPanel, ChooseBannerCard, HomelandCard, MyArmy, SpectatorCard, TheWar } from "./SidePanel";
+import { CellPanel, ChooseBannerCard, HomelandCard, MyArmy, SpectatorCard } from "./SidePanel";
 import { useSession } from "@/components/wallet/SessionProvider";
 import { ActivityFeed } from "./ActivityFeed";
 import { MapFilters } from "./MapFilters";
+import { MapRibbonTabs, MapRibbons } from "./MapRibbons";
 import { KnellOverlay, useKnell } from "./KnellOverlay";
 import { signalMapReady } from "./MapLoader";
-import { MapFrame, PanelCrown } from "@/components/Ornaments";
+import { Divider, MapFrame } from "@/components/Ornaments";
+import Link from "next/link";
 
 
 interface World {
@@ -45,6 +49,8 @@ interface World {
   hours: [number, number[]][];
   /** null = spectator (wallet connection arrives in step 3) */
   player: PlayerState | null;
+  /** live only: latest capture time in the season (the war strip) */
+  lastBattleAt?: number | null;
 }
 
 /** Live data from Supabase; demo data when Supabase isn't configured or with ?demo in the URL. */
@@ -105,6 +111,7 @@ function useWorld() {
       captures: [...taken, ...(w?.mode === "live" ? w.captures : [])].slice(0, 20),
       hours: payload.hours ?? [],
       player: null,
+      lastBattleAt: payload.lastBattleAt ?? null,
     }));
   }, [demo, payload]);
 
@@ -242,6 +249,18 @@ export default function MapClient() {
   // full screen (the ⤢ button): the map takes the whole screen, the panel is a drawer on the right
   const [full, setFull] = useState(false);
   const [panelOpen, setPanelOpen] = useState(false);
+  /** where the map frame stands in its box (CSS px): the panel, tabs and zoom seals line up with it */
+  const [frameBox, setFrameBox] = useState<FrameBox | null>(null);
+  const phone = usePhone();
+  const toggleFilter = (f: Exclude<MapFilter, "all">) => setFilter((cur) => (cur === f ? "all" : f));
+  // a cell was picked: the panel (it scrolls inside, beside the map) brings it into view
+  const scrollRef = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    const box = scrollRef.current;
+    const sec = box?.querySelector<HTMLElement>("[data-cell-panel]");
+    if (!box || !sec || selected === null || box.scrollHeight <= box.clientHeight) return;
+    box.scrollTo({ top: sec.offsetTop - 8, behavior: "smooth" });
+  }, [selected]);
   const toggleFull = useCallback(() => {
     setFull((f) => {
       const next = !f;
@@ -322,7 +341,6 @@ export default function MapClient() {
         void post("/api/move", { fromCellId: m.cell, toCellId: id, amount: m.amount }).then((err) => {
           if (err) setMoveError(err);
           else {
-            play("quill");
             setMoveFrom(null);
             setSelected(id);
           }
@@ -344,7 +362,12 @@ export default function MapClient() {
         : status === "no-season"
           ? "No season is running. The Banners rest."
           : "Unrolling the map…";
-    return <div className="grid h-dvh place-items-center bg-charcoal font-fell text-lg italic text-parchment/70">{msg}</div>;
+    return (
+      <div className="flex h-dvh flex-col bg-charcoal">
+        {status === "no-season" && <WarStrip season={null} data={null} />}
+        <div className="grid flex-1 place-items-center font-book text-lg italic text-parchment/70">{msg}</div>
+      </div>
+    );
   }
 
   const feedPush = (text: string, took?: { faction: FactionId; cell: number }) =>
@@ -363,12 +386,10 @@ export default function MapClient() {
     if (live) {
       const err = await post("/api/deploy", { cellId: selected, amount });
       if (!err) {
-        play("quill");
         mapApi?.stamp(selected, me.faction);
       }
       return err;
     }
-    play("quill");
     mapApi?.stamp(selected, me.faction);
     const { cells, took } = applyDeploy(world.cells, selected, me.faction, amount, Date.now());
     setWorld({ ...world, cells });
@@ -402,20 +423,20 @@ export default function MapClient() {
         onClose={() => setSelected(null)}
       />
     ) : null;
+  const season = shownSeason(world.season);
   const footnote =
     world.mode === "demo"
       ? "Demo data · generated locally."
-      : `Live · Season ${roman(world.season.number)} · updates in real time${status === "offline" ? " (reconnecting…)" : ""}.`;
+      : `Live · ${seasonLabel(season.number)} · updates in real time${status === "offline" ? " (reconnecting…)" : ""}.`;
   const chronicle = buildChronicle({
     captures: world.captures,
     hours: world.hours,
     events: world.events,
-    season: world.season,
+    season,
     now: Date.now(),
   });
   const panel = (
     <>
-      <PanelCrown className="-mt-1 mb-4" />
       {me ? (
         <MyArmy player={me} deployed={deployed} />
       ) : account ? (
@@ -423,211 +444,225 @@ export default function MapClient() {
       ) : (
         <SpectatorCard />
       )}
-      {cellPanel ?? (me ? <HomelandCard factionId={me.faction} /> : null)}
+      <HowTheWarWorks className="mt-4 block" />
+      {/* phones: the cell opens in its own sheet, over the map */}
+      {(phone ? null : cellPanel) ?? (me ? <HomelandCard factionId={me.faction} /> : null)}
       <Chronicle entries={chronicle} />
     </>
   );
-  // the Banner's private chat (signed-in, sworn players of the live war only) and the state of the war:
-  // in the drawer on phones, under the map on larger screens
+  // the Banner's private chat (signed-in, sworn players of the live war only), under the map
   const council = live && me ? <WarCouncil faction={me.faction} /> : null;
-  const war = <TheWar scores={world.scores} lastHour={world.lastHour} myFaction={me?.faction ?? null} />;
-  const note = <p className="mt-6 text-[11px] text-parchment/35">{footnote}</p>;
+  const note = <p className="text-center text-[13px] italic text-parchment/40">{footnote}</p>;
 
-  const sub = `Season ${roman(world.season.number)} of $WERGILD · the war of the five Banners`;
+  const sub = `${seasonLabel(season.number)} of $WERGILD · the war of the five Banners`;
+  // what stands inside the frame (larger screens): the tabs top left, the capture top right, the
+  // zoom seals bottom right, each a little inside the illuminated border
+  // (the bands are ~8 % of the frame's height; the corners' flowers reach a little further)
+  const fw = frameBox ? frameBox.right - frameBox.left : 0;
+  const fh = frameBox ? frameBox.bottom - frameBox.top : 0;
+  const frameVars = (
+    frameBox
+      ? {
+          "--in-l": `${Math.round(frameBox.left + fw * 0.075)}px`,
+          "--in-t": `${Math.round(frameBox.top + fh * 0.095)}px`,
+          "--in-r": `calc(100% - ${Math.round(frameBox.right - fw * 0.07)}px)`,
+          // the zoom seals clear the hare in the bottom-right corner
+          "--in-rz": `calc(100% - ${Math.round(frameBox.right - fw * 0.105)}px)`,
+          "--in-b": `calc(100% - ${Math.round(frameBox.bottom - fh * 0.12)}px)`,
+        }
+      : {}
+  ) as React.CSSProperties;
   return (
-    // Three rows, nothing over another: the header, the banner bar, then the map (left, flexible)
-    // and the side panel (right, fixed). Phones: one screen, the panel in a drawer. Larger
-    // screens: the page scrolls on to the War Council and The War, under the map.
-    <div className="leather-bg relative flex flex-col text-parchment max-md:h-dvh md:min-h-dvh">
+    // Rows, nothing over another: the header, the banner bar (the ranking), the war strip, then the
+    // map (left, as large as the window allows) and the side panel (right, never taller than the
+    // map: it scrolls inside). Under 1280 px the panel goes under the map. Then the War Council.
+    <div className="leather-bg relative flex min-h-dvh flex-col text-parchment">
       <div className="leather-vignette" aria-hidden />
-      <TopBar seasonNumber={world.season.number} seasonName={world.season.name} endsAt={world.season.endsAt} />
+      <TopBar season={season} />
 
-      {/* row 2: the banner bar */}
-      <div className="relative z-[2] h-[138px] shrink-0 md:h-[176px]">
-        <MiniBanners
-          scores={world.scores}
-          myFaction={me?.faction ?? null}
-          onPick={() => router.push("/ranking")}
-          gains={scoreTick ? { at: scoreTick.at, by: scoreTick.gains } : undefined}
-        />
+      {/* row 2: the banner bar, which is the ranking (the full one: /ranking) */}
+      <div className="relative z-[2] shrink-0">
+        <div className="h-[124px] overflow-x-auto overflow-y-hidden [scrollbar-width:none] md:overflow-x-clip">
+          <MiniBanners
+            scores={world.scores}
+            lastHour={world.lastHour}
+            myFaction={me?.faction ?? null}
+            onPick={() => router.push("/ranking")}
+            gains={scoreTick ? { at: scoreTick.at, by: scoreTick.gains } : undefined}
+          />
+        </div>
+        <Link
+          href="/ranking"
+          className="absolute bottom-1.5 right-3 font-book text-[14px] italic text-gold/85 underline-offset-4 hover:text-gold hover:underline max-md:static max-md:block max-md:pb-1 max-md:pr-3 max-md:text-right md:right-6"
+        >
+          Full ranking →
+        </Link>
+        {/* the capture for X (phones: beside the ribbons, under the map) */}
+        <div className="absolute right-6 top-3 hidden md:block">
+          <MapTools onCapture={() => setCapturing(true)} />
+        </div>
       </div>
 
-      {/* row 3: the map (all the width left, its frame's ratio) and the side panel (360 px), with
-          the zoom gutter (56 px) between them. Under 1280 px the panel goes under the map.
-          Full screen: the map takes the whole screen, the panel becomes a drawer on the right. */}
+      {/* row 2½: the live war strip (real data only; the demo map has none) */}
+      {/* once the war has begun: its live news, a quiet line above the map (real data only) */}
+      {!full && live && <WarStrip season={season} data={{ cells: world.cells, lastBattleAt: world.lastBattleAt ?? null }} />}
+
+      {/* row 3: the map and the side panel. Full screen: the map takes the whole screen, the
+          panel becomes a drawer on the right. */}
       <div
-        className={`relative flex min-h-0 flex-1 flex-col md:flex-none md:px-4 md:pb-4 xl:grid xl:grid-cols-[minmax(0,1fr)_360px] ${full ? "z-[70]" : "z-[1]"}`}
+        className={`relative flex flex-col md:px-3 md:pb-3 xl:grid xl:grid-cols-[minmax(0,1fr)_340px] xl:items-start xl:gap-4 ${full ? "z-[70]" : "z-[1]"}`}
       >
-        <div
-          className={
-            full
-              ? "leather-bg fixed inset-0 z-50 flex flex-col px-4 pb-4"
-              : "flex min-h-0 min-w-0 flex-1 flex-col"
-          }
-        >
-          {/* the map's tools, above it: filters on the left, capture and sound on the right
-              (and, under 1280 px, the zoom buttons: there is no gutter) */}
-          <div className="relative z-20 flex h-12 shrink-0 items-center justify-between gap-2 px-3 md:h-12 md:px-0">
-            <MapFilters value={filter} onToggle={(f) => setFilter((cur) => (cur === f ? "all" : f))} matches={filterCount} />
-            <div className="flex shrink-0 items-center gap-1.5">
-              {!full && (
-                <div className="mr-1.5 hidden gap-1.5 md:flex xl:hidden">
-                  <ZoomButtons api={mapApi} full={full} onFull={toggleFull} row />
-                </div>
-              )}
-              {full && (
+        <div className={full ? "leather-bg fixed inset-0 z-50 flex p-4" : "flex min-w-0 justify-center md:pb-[92px]"}>
+          {/* the map's box keeps the frame's ratio and takes its whole column: it is the game. Its
+              height never passes the window's (minus a margin), so the whole frame fits on screen
+              once scrolled to; the rows above it may scroll away on short windows */}
+          <main
+            className={`relative min-w-0 max-md:overflow-hidden [--r:var(--r1)] min-[1200px]:[--r:var(--r2)] ${
+              full ? "h-full w-full" : "h-[68dvh] w-full md:aspect-(--r) md:h-auto md:max-w-[calc((100dvh-28px)*var(--r))]"
+            }`}
+            style={{ "--r1": MAP_RATIO, "--r2": MAP_RATIO_RIDER, ...frameVars } as React.CSSProperties}
+          >
+            {/* the filters: fabric bookmarks hanging from the frame's foot, drawn before the canvas
+                so the frame covers their tops (larger screens; phones have a row under the map) */}
+            {!full && frameBox && !phone && (
+              <MapRibbons frame={frameBox} value={filter} onToggle={toggleFilter} matches={filterCount} />
+            )}
+            <MapCanvas
+              cells={cells}
+              myFaction={me?.faction ?? null}
+              selectedId={selected}
+              filter={filter}
+              events={world.events}
+              seasonTitle={season.name}
+              seasonSub={sub}
+              onSelect={select}
+              onApi={setMapApi}
+              overlay={<MapIlluminations title={season.name} sub={sub} />}
+              extent={FRAMED_EXTENT}
+              extentWide={FRAMED_EXTENT_RIDER}
+              underlay={{ src: "/map/sea-surround.webp", rect: FRAME_RECT }}
+              sheen={scoreTick ? { at: scoreTick.at, cells: scoreTick.cells } : undefined}
+              fadeRect={RIDER_RECT}
+              highlight={guide.step === "pick" || guide.step === "deploy" ? targets : undefined}
+              onFrameRect={setFrameBox}
+            />
+            {/* phones: the thin gilded frame instead of the illuminated one (no rider) */}
+            <div className="md:hidden">
+              <MapFrame />
+            </div>
+            {/* full screen only (the row above the map is gone): the filters and the panel, top left */}
+            {full && (
+              <div className="absolute left-(--in-l,10px) top-(--in-t,10px) z-20 flex items-center gap-2">
+                <MapFilters value={filter} onToggle={toggleFilter} matches={filterCount} />
                 <button
-                  className="h-9 rounded-md border border-gold/40 bg-charcoal/85 px-3 font-display text-[11px] tracking-[0.18em] text-gold shadow-lg hover:border-gold"
+                  className="map-slip h-[30px] px-2.5 font-display text-[11px] tracking-[0.16em] text-ink/80 hover:text-ink"
                   onClick={() => setPanelOpen((o) => !o)}
                   aria-expanded={panelOpen}
                 >
                   {panelOpen ? "CLOSE" : "PANEL"}
                 </button>
-              )}
-              <MapTools onCapture={() => setCapturing(true)} />
-            </div>
-          </div>
-          {/* the map's box keeps the frame's ratio and takes all the width (it may go a little
-              below the window); the brass zoom column stands in a 56 px gutter on its right */}
-          <div
-            className={`flex min-h-0 flex-1 [--r:var(--r1)] min-[1200px]:[--r:var(--r2)] ${full ? "" : "md:flex-none md:items-start"}`}
-            style={{ "--r1": MAP_RATIO, "--r2": MAP_RATIO_RIDER } as React.CSSProperties}
-          >
-            <main className={`relative min-w-0 flex-1 overflow-hidden ${full ? "h-full" : "md:aspect-(--r)"}`}>
-              <MapCanvas
-                cells={cells}
-                myFaction={me?.faction ?? null}
-                selectedId={selected}
-                filter={filter}
-                events={world.events}
-                seasonTitle={world.season.name}
-                seasonSub={sub}
-                onSelect={select}
-                onApi={setMapApi}
-                overlay={<MapIlluminations title={world.season.name} sub={sub} />}
-                extent={FRAMED_EXTENT}
-                extentWide={FRAMED_EXTENT_RIDER}
-                underlay={{ src: "/map/sea-surround.webp", rect: FRAME_RECT }}
-                sheen={scoreTick ? { at: scoreTick.at, cells: scoreTick.cells } : undefined}
-                fadeRect={RIDER_RECT}
-                highlight={guide.step === "pick" || guide.step === "deploy" ? targets : undefined}
-              />
-              {/* phones: the thin gilded frame instead of the illuminated one (no rider) */}
-              <div className="md:hidden">
-                <MapFrame />
               </div>
-              {guide.step && !moveFrom && <GuideCard step={guide.step} cell={selected} onSkip={guide.finish} />}
-              {moveFrom && (
-                <div className="absolute inset-x-3 top-3 z-20 mx-auto flex max-w-md items-center gap-3 rounded-md border border-gold bg-charcoal/95 px-3 py-2 text-sm shadow-xl">
-                  <span className="flex-1 text-parchment/90">
-                    March <span className="font-mono text-gold">{moveFrom.amount.toLocaleString("en-US")}</span> from{" "}
-                    {cellLabel(moveFrom.cell)}: tap the destination.
-                    {moveError && <span className="mt-0.5 block text-xs text-[#e7b4a8]">{moveError}</span>}
-                  </span>
-                  <button onClick={() => setMoveFrom(null)} className="rounded border border-gold/40 px-2 py-1 text-xs text-parchment/80">
-                    Cancel
-                  </button>
-                </div>
-              )}
-              {/* phones: the last news over the sea (larger screens have the Chronicle) */}
-              {world.feed.length > 0 && (
-                <div className="absolute inset-x-0 bottom-[76px] md:hidden">
-                  <ActivityFeed entries={world.feed} />
-                </div>
-              )}
-            </main>
-            {/* the brass zoom column, in a 56 px gutter between the map and the panel */}
-            <div className={`w-14 shrink-0 flex-col items-center gap-2 pt-10 ${full ? "flex" : "hidden xl:flex"}`}>
+            )}
+            <div className="absolute z-20 hidden flex-col gap-1.5 md:bottom-(--in-b,10px) md:right-(--in-rz,10px) md:flex">
               <ZoomButtons api={mapApi} full={full} onFull={toggleFull} />
             </div>
-          </div>
+            {guide.step && !moveFrom && <GuideCard step={guide.step} cell={selected} onSkip={guide.finish} />}
+            {moveFrom && (
+              <div className="absolute inset-x-3 top-3 z-20 mx-auto flex max-w-md items-center gap-3 border border-ink/40 bg-[#e6d8b8] px-3 py-2 text-[15px] text-ink shadow-xl md:top-(--in-t,10px)">
+                <span className="flex-1">
+                  March <b className="font-semibold">{moveFrom.amount.toLocaleString("en-US")}</b> from {cellLabel(moveFrom.cell)}: tap
+                  the destination.
+                  {moveError && <span className="mt-0.5 block text-[14px] text-blood">{moveError}</span>}
+                </span>
+                <button onClick={() => setMoveFrom(null)} className="border-b border-ink/50 text-[15px] text-ink/80 hover:text-ink">
+                  Cancel
+                </button>
+              </div>
+            )}
+            {/* phones: the last news over the sea (larger screens have the Chronicle) */}
+            {world.feed.length > 0 && (
+              <div className="absolute inset-x-0 bottom-3 md:hidden">
+                <ActivityFeed entries={world.feed} />
+              </div>
+            )}
+          </main>
         </div>
 
-        {/* desktop: the side panel, beside the map, never over it: its full height, no inner scroll */}
+        {/* phones: the filters, a row of short ribbons under the map, and the capture */}
+        {!full && phone && (
+          <MapRibbonTabs value={filter} onToggle={toggleFilter} matches={filterCount}>
+            <MapTools onCapture={() => setCapturing(true)} />
+          </MapRibbonTabs>
+        )}
+
+        {/* the side panel, a manuscript page: beside the map from 1280 px, exactly as tall as the
+            frame (top and foot lined up with it; longer content scrolls inside), under it below */}
         <aside
-          className={`accent-border hidden rounded-md border bg-[#191613]/95 p-5 shadow-[0_14px_36px_rgba(0,0,0,0.6),0_2px_6px_rgba(0,0,0,0.5)] md:block lg:p-6 ${
+          className={`manuscript-ink panel-frame ${
             full
-              ? `fixed inset-y-0 right-0 z-[60] w-[360px] pt-12 overflow-y-auto rounded-none border-y-0 border-r-0 transition-transform duration-300 ${panelOpen ? "translate-x-0" : "translate-x-full"}`
-              : "mt-4 w-full xl:mt-0 xl:self-start"
+              ? `!fixed inset-y-0 right-0 z-[60] w-[360px] transition-transform duration-300 ${panelOpen ? "translate-x-0" : "translate-x-full"}`
+              : "mx-3 mt-4 md:mx-0 xl:sticky xl:top-3 xl:mt-(--frame-top) xl:h-(--frame-h)"
           }`}
+          style={
+            {
+              "--frame-top": `${frameBox?.top ?? 0}px`,
+              "--frame-h": frameBox ? `${frameBox.bottom - frameBox.top}px` : "none",
+            } as React.CSSProperties
+          }
         >
           {full && (
             <button
               onClick={() => setPanelOpen(false)}
-              className="absolute right-3 top-3 z-10 grid h-8 w-8 place-items-center rounded-md border border-gold/40 text-parchment/80 hover:border-gold hover:text-gold"
+              className="absolute right-9 top-[72px] z-[3] grid h-8 w-8 place-items-center text-xl text-ink/70 hover:text-blood"
               aria-label="Close the panel"
             >
               ×
             </button>
           )}
-          {panel}
+          {/* the page scrolls inside the frame; the frame stays put around it */}
+          <div ref={scrollRef} className={`panel-scroll px-2 py-1 ${full ? "h-full overflow-y-auto" : "xl:h-full xl:overflow-y-auto"}`}>
+            {panel}
+          </div>
         </aside>
 
-        {/* mobile: bottom drawer */}
-        <div
-          className={`fixed inset-x-0 bottom-0 z-40 rounded-t-xl border-t border-gold/40 bg-[#191613] shadow-[0_-8px_24px_rgba(0,0,0,0.6)] transition-transform duration-300 md:hidden ${
-            drawerOpen ? "translate-y-0" : "translate-y-[calc(100%-64px)]"
-          }`}
-        >
-          <button className="flex h-16 w-full items-center justify-between px-4" onClick={() => setDrawerOpen((o) => !o)}>
-            {me ? (
-              <>
-                <span className="flex items-center gap-2">
-                  {/* eslint-disable-next-line @next/next/no-img-element */}
-                  <img src={FACTION_BY_ID[me.faction].crest} alt="" className="h-8 w-auto" />
-                  <span className="font-display text-xs tracking-[0.18em] text-gold">MY ARMY</span>
-                </span>
-                <span className="font-mono text-sm">
-                  {playerForce(me).toLocaleString("en-US")}{" "}
-                  <span className="text-parchment/50">· reserve {reserve.toLocaleString("en-US")}</span>
-                </span>
-              </>
-            ) : (
-              <span className="font-display text-xs tracking-[0.18em] text-gold">{account ? "CHOOSE A BANNER" : "SPECTATOR"}</span>
-            )}
-            <span className={`text-parchment/60 transition ${drawerOpen ? "rotate-180" : ""}`}>⌃</span>
-          </button>
-          <div className="max-h-[62dvh] overflow-y-auto px-4 pb-6 [&>section:first-child]:mt-0 [&>section:first-child]:border-t-0 [&>section:first-child]:pt-0">
-            {guide.step && drawerOpen && <GuideCard inline step={guide.step} cell={selected} onSkip={guide.finish} />}
-            {cellPanel ?? (
-              <>
-                {panel}
-                {council}
-                {war}
-                {note}
-              </>
-            )}
+        {/* phones: the chosen cell in a sheet over the map's foot */}
+        {phone && cellPanel && drawerOpen && (
+          <div className="manuscript fixed inset-x-0 bottom-0 z-40 max-h-[70dvh] overflow-y-auto px-4 pb-6 pt-1 [&>section:first-of-type>*:first-child]:mt-2">
+            {guide.step && <GuideCard inline step={guide.step} cell={selected} onSkip={guide.finish} />}
+            {cellPanel}
           </div>
-        </div>
+        )}
       </div>
 
-      {/* larger screens: under the map */}
-      <section className="relative z-[1] hidden border-t border-gold/40 md:block">
-        <div className={`mx-auto grid gap-x-10 px-6 pb-12 pt-4 ${council ? "max-w-6xl lg:grid-cols-2" : "max-w-3xl"}`}>
-          {council && <div>{council}</div>}
-          <div>{war}</div>
-        </div>
-        <div className={`mx-auto px-6 pb-8 ${council ? "max-w-6xl" : "max-w-3xl"}`}>{note}</div>
+      {/* under the map: the War Council, full width (centred), under an ornament */}
+      <section className="relative z-[1] px-3 pb-10 pt-2 md:px-6">
+        {council && (
+          <div className="mx-auto max-w-[900px]">
+            <Divider className="!my-6 !w-[220px]" />
+            {council}
+          </div>
+        )}
+        <div className="mx-auto mt-8 max-w-[900px]">{note}</div>
       </section>
+      <WarTutorial />
       {knell && <KnellOverlay season={knell} onClose={closeKnell} />}
-      {capturing && <CaptureDialog api={mapApi} season={world.season} scores={world.scores} onClose={() => setCapturing(false)} />}
+      {capturing && <CaptureDialog api={mapApi} season={season} scores={world.scores} onClose={() => setCapturing(false)} />}
     </div>
   );
 }
 
-/** The brass zoom buttons: closer, farther, and full screen (⤢ / ⤡). */
-function ZoomButtons({ api, full, onFull, row }: { api: MapApi | null; full: boolean; onFull: () => void; row?: boolean }) {
-  const cls = row ? "brass-btn !h-9 !w-9 text-lg" : "brass-btn text-lg";
+/** The zoom buttons, small round gold seals inside the frame: closer, farther, and full screen (⤢ / ⤡). */
+function ZoomButtons({ api, full, onFull }: { api: MapApi | null; full: boolean; onFull: () => void }) {
   return (
     <>
-      <button className={cls} onClick={() => api?.zoomBy(1.4)} aria-label="Zoom in" title="Zoom in">
+      <button className="seal-btn" onClick={() => api?.zoomBy(1.4)} aria-label="Zoom in" title="Zoom in">
         +
       </button>
-      <button className={cls} onClick={() => api?.zoomBy(1 / 1.4)} aria-label="Zoom out" title="Zoom out">
+      <button className="seal-btn" onClick={() => api?.zoomBy(1 / 1.4)} aria-label="Zoom out" title="Zoom out">
         −
       </button>
       <button
-        className={`${cls} !text-[14px]`}
+        className="seal-btn !text-[13px]"
         onClick={onFull}
         aria-label={full ? "Leave full screen" : "Full screen"}
         title={full ? "Leave full screen (Esc)" : "Full screen"}
@@ -637,4 +672,17 @@ function ZoomButtons({ api, full, onFull, row }: { api: MapApi | null; full: boo
       </button>
     </>
   );
+}
+
+/** Phones (under Tailwind md): the cell opens in a sheet; larger screens show it in the panel. */
+function usePhone() {
+  const [phone, setPhone] = useState(false);
+  useEffect(() => {
+    const mq = window.matchMedia("(max-width: 767px)");
+    const on = () => setPhone(mq.matches);
+    on();
+    mq.addEventListener("change", on);
+    return () => mq.removeEventListener("change", on);
+  }, []);
+  return phone;
 }

@@ -149,7 +149,7 @@ export function WarCouncil({ faction }: { faction: FactionId }) {
               stick.current = el.scrollHeight - el.scrollTop - el.clientHeight < 40;
             }}
             // compact while the table is empty (≈ 200 px in all), grows with the talk up to 18 rem
-            className={`space-y-2.5 overflow-y-auto pr-1 font-fell text-[16px] leading-snug ${
+            className={`space-y-2.5 overflow-y-auto pr-1 font-book text-[16px] leading-snug ${
               loaded && messages.length ? "max-h-72 min-h-24" : ""
             }`}
             aria-live="polite"
@@ -162,7 +162,7 @@ export function WarCouncil({ faction }: { faction: FactionId }) {
               messages.map((m) => (
                 <li key={m.id} className="group border-b border-ink/15 pb-2 last:border-0">
                   <div className="flex items-center gap-1.5 text-[11px] not-italic">
-                    <span className={`font-mono font-semibold ${m.mine ? "text-[#6b1f12]" : "text-ink/85"}`}>{m.author}</span>
+                    <span className={`font-book font-semibold ${m.mine ? "text-[#6b1f12]" : "text-ink/85"}`}>{m.author}</span>
                     <span className={`rounded-sm border px-1 font-display text-[9px] tracking-[0.12em] ${GRADE_STYLE[m.grade]}`}>
                       {m.grade.toUpperCase()}
                     </span>
@@ -206,7 +206,7 @@ export function WarCouncil({ faction }: { faction: FactionId }) {
               disabled={muted}
               placeholder={muted ? `Silenced until ${hhmm(mutedUntil!)}` : "Speak to your Banner…"}
               aria-label="Message to the War Council"
-              className="w-full resize-none rounded-[2px] border border-ink/35 bg-[#f3e6c8]/55 px-2 py-1.5 font-fell text-[16px] text-ink placeholder:italic placeholder:text-ink/45 focus:border-ink/70 focus:outline-none disabled:opacity-60"
+              className="w-full resize-none rounded-[2px] border border-ink/35 bg-[#f3e6c8]/55 px-2 py-1.5 font-book text-[16px] text-ink placeholder:italic placeholder:text-ink/45 focus:border-ink/70 focus:outline-none disabled:opacity-60"
             />
             <div className="mt-1 flex items-center gap-2">
               <span className={`text-[11px] ${left < 0 ? "font-semibold text-[#8b1d10]" : "text-ink/50"}`}>{left}</span>

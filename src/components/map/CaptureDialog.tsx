@@ -32,8 +32,7 @@ async function renderCapture(
   const ctx = canvas.getContext("2d")!;
   const css = getComputedStyle(document.documentElement);
   const cinzel = css.getPropertyValue("--nf-cinzel").trim() || "serif";
-  const fell = css.getPropertyValue("--nf-fell").trim() || "serif";
-  const mono = css.getPropertyValue("--nf-mono").trim() || "monospace";
+  const book = css.getPropertyValue("--nf-book").trim() || "serif";
   await document.fonts.ready;
 
   ctx.fillStyle = "#141210";
@@ -94,7 +93,7 @@ async function renderCapture(
     ctx.fillStyle = i === 0 ? "#C9A24B" : "rgba(230,216,184,0.8)";
     ctx.font = `600 14px ${cinzel}`;
     ctx.fillText(f.name.replace(/^The /, "").toUpperCase(), cx, 102);
-    ctx.font = `500 18px ${mono}`;
+    ctx.font = `500 18px ${book}`;
     ctx.fillStyle = i === 0 ? "#E6D8B8" : "rgba(230,216,184,0.75)";
     ctx.fillText(`${scores[f.id].toLocaleString("en-US")} pts`, cx, 126);
     x += colW;
@@ -103,11 +102,11 @@ async function renderCapture(
   // footer
   ctx.textAlign = "left";
   ctx.fillStyle = "rgba(230,216,184,0.7)";
-  ctx.font = `italic 20px ${fell}`;
+  ctx.font = `italic 20px ${book}`;
   ctx.fillText("“Every token has a price in blood.”", 40, H - 16);
   ctx.textAlign = "right";
   ctx.fillStyle = "#C9A24B";
-  ctx.font = `500 18px ${mono}`;
+  ctx.font = `500 18px ${book}`;
   ctx.fillText(location.host, W - 40, H - 16);
   return canvas;
 }
@@ -175,7 +174,7 @@ export function CaptureDialog({
             // eslint-disable-next-line @next/next/no-img-element
             <img src={url} alt="The war map, ready to share" className="h-full w-full object-contain" />
           ) : (
-            <span className="font-fell italic text-parchment/60">{failed ? "The map could not be captured." : "The scribe is copying the map…"}</span>
+            <span className="font-book italic text-parchment/60">{failed ? "The map could not be captured." : "The scribe is copying the map…"}</span>
           )}
         </div>
         <div className="mt-3 flex flex-wrap items-center gap-2">

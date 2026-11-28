@@ -54,14 +54,14 @@ export function KnellOverlay({ season, onClose }: { season: ArchiveSummary; onCl
           <h2 id="knell-title" className="font-display text-2xl tracking-[0.18em] text-gold sm:text-3xl">
             SEASON {roman(season.number)} IS OVER
           </h2>
-          <p className="mt-1 font-fell text-lg italic text-parchment/80">{season.name}</p>
+          <p className="mt-1 font-book text-lg italic text-parchment/80">{season.name}</p>
           <p className="mt-4 text-parchment/90">
             {win ? (
               <>
                 <span style={{ color: win.color }} className="font-semibold brightness-125">
                   {win.name}
                 </span>{" "}
-                carry the season with <span className="font-mono">{pts.toLocaleString("en-US")}</span> points. Their
+                carry the season with <span className="font-book">{pts.toLocaleString("en-US")}</span> points. Their
                 banner is embroidered in the Hall of Fame.
               </>
             ) : (

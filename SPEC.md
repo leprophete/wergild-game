@@ -62,7 +62,7 @@ Chaque Bannière a sa personnalité, pour attirer un type de joueur. Les Wretche
 - **Fonds** : trois styles alternés pour la variété (noir, couleur de la Bannière, parchemin), avec une texture de tissu légère.
 - **Animation** : la bannière ondule très doucement, comme un tissu suspendu.
 
-Où on voit les bannières : les 5 suspendues côte à côte sur `/join`, en en-tête de chaque page de Bannière, en miniatures en haut de la carte, et sur le classement, où chaque bannière descend plus ou moins bas selon ses points.
+Où on voit les bannières : sur `/join`, une planche illustrée par Bannière (`public/factions/plates/`), l'une sous l'autre, avec le vrai texte en HTML dans la colonne de parchemin de droite (nom, devise, terre d'origine, joueurs jurés, points de la saison, part de force, « — » avant le lancement, et le bouton « Swear to this Banner », « Your Banner » ou « Closed to newcomers » au-delà de 35 %) ; sur mobile, le texte passe sous l'image ; en en-tête de chaque page de Bannière, en miniatures en haut de la carte, et sur le classement, où chaque bannière descend plus ou moins bas selon ses points.
 
 ### La carte
 
@@ -106,10 +106,10 @@ Sur la carte, les couleurs des Bannières s'appliquent en bandes d'aquarelle le 
 
 ### Typographies
 
-- **Cinzel** (Google Fonts) : titres, noms de Bannières, devises, en capitales.
-- **IM Fell English** : textes d'ambiance et noms de lieux sur la carte.
-- **Inter** : toute l'interface (boutons, panneaux, textes d'aide).
-- **JetBrains Mono** : les chiffres (soldats, soldes, scores), pour qu'ils restent alignés et lisibles.
+Deux familles seulement, pour que tout le site se lise comme un même manuscrit enluminé :
+
+- **Cinzel** (Google Fonts) : titres, libellés, noms de Bannières, devises, en capitales.
+- **EB Garamond** : tout le reste (textes, boutons, onglets, panneaux, noms de lieux, chiffres). Les chiffres sont elzéviriens et de largeur fixe (`font-variant-numeric: tabular-nums oldstyle-nums`), pour rester alignés en colonnes. Pas de police à chasse fixe ni de sans-serif. Seules exceptions : les titres des planches de `/join` sont en **IM Fell English SC**, rouge #8f2418, et les titres de la Chapelle (`/tithe`), dorés.
 
 ### Animations
 
@@ -118,6 +118,10 @@ Sur la carte, les couleurs des Bannières s'appliquent en bandes d'aquarelle le 
 - **Conquête** : l'ancienne couleur se consume par les bords, puis la nouvelle se diffuse.
 - **Fin de saison** : le glas sonne, la carte se roule et reçoit un sceau de cire de la couleur gagnante, puis rejoint les Chroniques.
 - **Curseur** : une plume sur la carte, le curseur normal dans l'interface.
+- **Changement de section** : la page se tourne (400 ms) ; avec `prefers-reduced-motion`, un fondu. Si la page suivante n'est pas prête en ~0,5 s, la feuille se tourne sur une page d'attente (« Turning the page… ») que la vraie page remplace dès qu'elle arrive.
+- **Tuto de la guerre** : « How the war works », quatre pages courtes sur la carte (lever son armée, jurer une Bannière, prendre la terre, tenir et marquer). Il s'ouvre seul à la première visite de la carte, puis depuis le lien du panneau.
+- **Accroche** : en haut de l'accueil, une ligne lisible sans défiler : « Hold $WERGILD. Every 1,000 tokens is a soldier. Choose a Banner. Conquer the map. » Bouton « Watch the prologue » (la vidéo `public/video/prologue.mp4`, chargée seulement au clic).
+- **Nouvelles de guerre** : au-dessus de la carte, une rangée discrète, sans bandeau (ni filet ni fond), avec les filtres à gauche et le bouton de capture à droite. Une fois la guerre commencée, une ligne en direct s'affiche au centre, uniquement avec les vraies données : force effective déployée, dernière bataille (`cells.captured_at`, une case prise à une Bannière), la Bannière qui tient le plus de terres. Avant le lancement ou sans données : rien (l'en-tête dit déjà « The war opens soon »).
 
 Rendu technique : la bibliothèque **rough.js** donne le trait « fait main » aux formes et aux hachures. Elle est seedée par l'identifiant de chaque case pour que le dessin reste identique d'un chargement à l'autre.
 
@@ -125,9 +129,11 @@ Rendu technique : la bibliothèque **rough.js** donne le trait « fait main » a
 
 Les ornements d'enluminure (or, vert sombre, roses, lunes) sont dans `public/ornaments/`. Les 4 coins (`corner_*.png`) encadrent la carte et sont reliés par un filet doré fin en CSS, sans étirer les images. `border_horizontal.png` décore le haut du panneau « My Army », et `divider_wings.png` sert de séparateur entre les sections. Les ornements restent discrets : la carte et les infos de jeu passent avant.
 
-### Son (désactivé par défaut)
+### Son
 
-Plume qui gratte au déploiement, roulement de tambour à la conquête, cor de chasse au début d'un événement, et le glas à la fin de chaque saison.
+Roulement de tambour à la conquête, cor de chasse au début d'un événement, et le glas à la fin de chaque saison.
+
+**Musique d'ambiance** (`public/audio/ambient.mp3`, en boucle sans coupure, volume ~0,25) : elle démarre au premier clic ou à la première touche du visiteur sur le site, jamais avant (règles des navigateurs). Fondu d'entrée de 4 s, fondus à la sortie. Elle se tait pendant la vidéo du prologue et quand l'onglet est caché. Elle continue d'une page à l'autre. Un seul bouton de son, en bas à droite de chaque page, coupe la musique et les sons de la carte ci-dessus ; le choix est mémorisé.
 
 ### Ton et vocabulaire
 
@@ -167,6 +173,8 @@ Un soldat vaut donc ×1 à l'achat et ×2 après 30 jours de détention. L'ancie
 - **Achat** : nouvelle ancienneté = ancienne ancienneté × ancien solde / nouveau solde. Les tokens fraîchement achetés diluent l'ancienneté.
 - **Vente** : l'ancienneté ne change pas, mais les soldats vendus disparaissent (règle 6).
 - **Transfert vers un autre wallet** : le wallet qui reçoit est traité comme un acheteur. Déplacer ses tokens fait donc perdre le bonus vétéran.
+
+**Force dégressive.** Pour freiner les très gros holders, avec F = soldats × multiplicateur vétéran (arrondi à l'entier inférieur), la force effective vaut F si F ≤ \[10 000\], sinon `seuil + [100] × √(F − seuil)`, arrondie à l'entier inférieur. Exemple : 100 000 → 40 000 ; 1 000 000 → 109 498. La force effective est la seule utilisée : réserve, déploiement, plafond par case, plafond de faction et score. Une seule fonction, en Postgres (`effective_force`) et en TypeScript (`effectiveForce`), qui donnent le même résultat.
 
 ### 3. Factions
 
@@ -232,16 +240,32 @@ Le site compte 7 pages publiques et 1 page admin. La carte est le cœur du produ
 | Mon Écu | `/me` | Soldats, force, ancienneté, bonus vétéran, cases tenues, Renown, badges | Oui |
 | Chroniques | `/archive` | Les pages des saisons passées en lecture seule, avec la faction gagnante et le top 10 | Non |
 | Règles | `/rules` | Les règles en une page illustrée, le wallet du développeur, l'avertissement sur les risques | Non |
+| La Dîme (la Chapelle) | `/tithe` | Où vont les frais créateur : 10 % au World Monuments Fund, 90 % rachetés et brûlés, chaque dimanche, on-chain (voir « La Dîme » ci-dessous) | Non |
 | Admin | `/admin` | Création des saisons, programmation des événements, réglage des paramètres, liste des comptes exclus | Wallet admin uniquement |
 
 ### L'écran carte en détail
 
-- **En haut** : nom de la saison, temps restant, 5 petites bannières dont la longueur suit le score.
-- **À droite (ordinateur) ou en tiroir du bas (mobile)** : « My army » avec force totale, réserve, ancienneté et faction.
-- **Clic sur une case** : propriétaire, force de chaque faction présente, mes soldats sur la case, et deux actions « Deploy » et « Withdraw » avec un curseur de quantité.
-- **Filtres** : « My cells », « Contested », « Events ».
+- **En haut** : nom de la saison et temps restant, puis la rangée des 5 bannières, qui est le classement : triées par points, le rang (I à V) au-dessus de chacune, « pts · +x/h » sous son nom, et le lien « Full ranking → ». Rangée basse (116 px) ; sur mobile, elle défile de côté.
+- **La carte prend toute sa colonne** : c'est le jeu, elle passe avant tout. Le cadre garde ses proportions et s'élargit jusqu'au bord de sa colonne ; sa hauteur ne dépasse jamais celle de la fenêtre (moins une petite marge), pour que tout le cadre tienne à l'écran une fois atteint. Sur une fenêtre basse, les rangées du haut défilent ; sur un écran 1440 × 900, tout le cadre reste visible sans défiler.
+- **La saison affichée** a une seule source, `src/lib/season.ts` (drapeau `LAUNCHED` de la config) : avant le lancement, l'en-tête, le bandeau de guerre, la Chronique, le cartouche et le classement montrent « Season 0 · The Proving Grounds », la guerre n'a pas commencé et la Chronique n'a pas de ligne « Season I began ».
+- **À droite (ordinateur)** : une page de manuscrit de 340 px dans le cadre enluminé `public/ornaments/panel_frame.webp` (bordure CSS en 9 parties : les bêtes et les arches des coins ne s'étirent jamais, seules les vignes des côtés suivent la hauteur ; bordure fine, 70/30/74/30 px, 46/20/48/20 px sur mobile ; le parchemin passe sous le cadre jusqu'à ~45 % de sa largeur, sans vide sombre entre eux ; le contenu défile à l'intérieur, barre de défilement fine sépia, le cadre reste fixe), du même papier que le War Council, jamais plus haute que la carte (son haut et son pied alignés sur le cadre ; ce qui dépasse défile à l'intérieur). Pas de cartes à coins arrondis : les chiffres sont des lignes de registre (libellé en petites capitales à gauche, valeur à droite, filets sépia). Sous 1280 px, elle passe sous la carte ; sur mobile aussi, et la case choisie s'ouvre dans une feuille en bas de l'écran.
+- **Clic sur une case** : propriétaire, force de chaque faction présente, mes soldats sur la case, et les ordres « Deploy », « Withdraw » (et « Move ») en mots soulignés à l'encre, l'actif marqué d'un petit point de cire rouge, avec un curseur de quantité. Le bouton d'action est en cire rouge sombre, lettres dorées, coins carrés.
+- **Autour de la carte, rien dessus** : les filtres « My cells », « Contested », « Events » sont trois signets de tissu qui pendent du bas du cadre, comme des marque-pages sortant du livre (lie-de-vin #6E1F23, bleu ardoise #2F4558, vert sombre #2E4A34), deux à gauche du cartouche et un à droite : leur haut passe derrière le cadre, ils pendent d'environ 80 px, avec une queue d'aronde et le libellé en capitales dorées à la verticale. Le signet actif descend de 18 px de plus, un peu plus clair ; au survol, 6 px (150 ms). Sur mobile : une rangée de trois signets courts sous la carte. Le bouton de capture est en haut à droite de la rangée des bannières (sur mobile, à côté des signets). Les boutons de zoom sont de petits sceaux dorés ronds dans le cadre, en bas à droite. En plein écran, les filtres passent sur une languette dans le cadre. Le cadre est centré dans sa colonne.
+- **Sous la carte** : le War Council sur toute la largeur (centré, 900 px au plus), sous un ornement. Le bloc « The War » a disparu : la rangée des bannières fait le classement.
 - **Fil d'activité** discret en bas à gauche, écrit à la plume : « The Goblins took C-14 ».
 - **Bouton de capture** : génère une image de la carte avec le logo et le score, prête à partager sur X.
+
+### La Dîme (`/tithe`, « The Tithe »)
+
+Page « chapelle » : fond sombre de pierre (brun-noir, grain léger, vignette chaude), titres en IM Fell English SC (exception admise, chargée par la page seule), texte en EB Garamond 17 px au moins, aucune animation d'écriture. Lien « The Tithe » dans la navigation ; une ligne en pied de **chaque** page (layout racine) : « One tenth to the World Monuments Fund, the rest to the fire — visit the Chapel » ; dernier chapitre « The Tithe » (Rule 11) sur `/rules`.
+
+- **Le mécanisme** : les frais créateur arrivent sur deux wallets publics. Le **Tithe wallet** (10 %) est donné chaque dimanche au World Monuments Fund via Donate.gg ; le **Fire wallet** (90 %) rachète chaque dimanche du $WERGILD et le brûle. Chaque don et chaque brûlage est une transaction vérifiable (lien Solscan). Les deux adresses s'affichent avec un bouton de copie et un lien Solscan, ou « Address revealed at launch » tant qu'elles sont vides.
+- **Les images** : le cierge et le feu sont des enluminures (bougie sur chandelier doré aux roses, feu de bûches sur pierres dans un cadre de feuillages), détourées dans `public/chapel/` : `candle.webp` (allumé), `candle_unlit.webp` (le même, gris, sans flamme), `fire.webp` (le feu, toujours montré en entier).
+- **Les Cierges** (autel de gauche) : « X SOL given to the World Monuments Fund », un cierge allumé par don (flamme peinte, halo chaud qui respire très lentement), puis toujours au moins 12 cierges éteints, en rangées de 6 ; survol ou toucher d'un cierge allumé : bulle de parchemin (date, montant, « to the World Monuments Fund », « View transaction »). Vide : « No candle has been lit yet. »
+- **Le Brasero** (autel de droite) : le feu, toujours entier, grandit et s'avive avec le nombre de brûlages (0 = plus petit et plus sourd, 1–3 petit, 4–11 moyen, 12+ grand) ; il est vivant : les flammes se balancent, une lumière chaude vacille dessus et derrière, et des étincelles s'envolent des bûches et s'éteignent au-dessus (plus nombreuses quand le feu grandit). Avec `prefers-reduced-motion`, l'image reste immobile et sans étincelles ; « X $WERGILD returned to the fire » et la liste des brûlages (date, $WERGILD brûlés, SOL utilisés, transaction). Vide : « The fire has not yet been fed. »
+- **Les données** sont remplies à la main, jamais inventées : `src/data/tithes.ts` (`{ date, amountSol, txSignature }`), `src/data/burns.ts` (`{ date, tokensBurned, solUsed, txSignature }`), `src/data/chapel.ts` (`{ titheWallet, fireWallet }`). Les liens Solscan visent le mainnet.
+- `prefers-reduced-motion` coupe les flammes animées. La page ne parle jamais de prix ni d'effet sur le prix.
+- À ne pas confondre avec l'événement « The Tithe » (zone ×3 du jour), qui garde son nom en jeu.
 
 ### Parcours d'un nouveau joueur
 
@@ -320,7 +344,7 @@ Chaque action de jeu (`deploy`, `withdraw`, `move`) passe par une fonction Postg
 
 ### Fichier de config
 
-Tous les paramètres entre crochets des règles vivent dans `config/game.ts` : `TOKENS_PER_SOLDIER`, `VETERAN_MAX_DAYS`, `MAX_FORCE_PER_CELL`, `COOLDOWN_MINUTES`, `FACTION_CAP_PCT`, `SEASON_DAYS`, `BONUS_CELL_POINTS`, `GRID_W`, `GRID_H`, `TOKEN_MINT`, FACTION\_TELEGRAM\_LINKS, `EXCLUDED_WALLETS`.
+Tous les paramètres entre crochets des règles vivent dans `config/game.ts` : `TOKENS_PER_SOLDIER`, `VETERAN_MAX_DAYS`, `DIMINISHING_THRESHOLD`, `DIMINISHING_COEF`, `MAX_FORCE_PER_CELL`, `COOLDOWN_MINUTES`, `FACTION_CAP_PCT`, `SEASON_DAYS`, `BONUS_CELL_POINTS`, `GRID_W`, `GRID_H`, `TOKEN_MINT`, FACTION\_TELEGRAM\_LINKS, `EXCLUDED_WALLETS`.
 
 ## Anti-triche et sécurité
 
@@ -416,7 +440,7 @@ Le token se lance seulement quand le jeu tourne déjà, après une saison 0 de t
 4. **Jour J + 24 h** : début de la saison 1. Les premiers acheteurs ont 24 h pour choisir leur faction et s'organiser.
 5. **Migration vers un DEX** (quand la bonding curve est complète) : ajoute l'adresse du nouveau pool aux comptes exclus.
 
-Utilisation des frais créateur : annonce publiquement qu'ils financent l'hébergement et le développement des saisons suivantes. C'est cohérent avec le projet et rassurant pour les acheteurs.
+Utilisation des frais créateur : 10 % au World Monuments Fund et 90 % rachetés et brûlés, chaque dimanche, sur deux wallets publics (voir « La Dîme », page `/tithe`).
 
 ### Points juridiques à vérifier
 

@@ -25,8 +25,7 @@ export const CHARCOAL = "#141210";
 
 export interface Fonts {
   cinzel: string;
-  fell: string;
-  mono: string;
+  book: string;
 }
 
 export function worldToCell(wx: number, wy: number): number | null {
@@ -50,7 +49,7 @@ function ink(ctx: Ctx, width = 0.9, alpha = 0.85) {
 }
 
 // ---------------------------------------------------------------------------
-// Decor drawn over the illustration: watchtowers, place names in IM Fell English, the
+// Decor drawn over the illustration: watchtowers, place names in EB Garamond italic, the
 // season cartouche and the compass rose. Redrawn LIVE at every zoom level (vector strokes
 // and text stay crisp); only the rough.js shapes are generated once.
 // ---------------------------------------------------------------------------
@@ -179,7 +178,7 @@ export const PLACE_NAMES: { text: string; x: number; y: number; size: number; ro
 ];
 
 function drawPlaceNames(ctx: Ctx, fonts: Fonts) {
-  for (const p of PLACE_NAMES) letter(ctx, p.text, cx(p.x), cy(p.y), p.size, fonts.fell, { rot: p.rot });
+  for (const p of PLACE_NAMES) letter(ctx, p.text, cx(p.x), cy(p.y), p.size, fonts.book, { rot: p.rot });
 }
 
 /** bottom-left, over the open sea */
@@ -205,7 +204,7 @@ function drawCartouche(ctx: Ctx, fonts: Fonts, title: string, sub: string) {
   ctx.textBaseline = "middle";
   ctx.font = `600 17px ${fonts.cinzel}`;
   ctx.fillText(title.toUpperCase(), x + w / 2, y + 23);
-  ctx.font = `italic 11px ${fonts.fell}`;
+  ctx.font = `italic 11px ${fonts.book}`;
   ctx.fillStyle = rgba(INK, 0.85);
   ctx.fillText(sub, x + w / 2, y + 42);
 }
@@ -846,7 +845,7 @@ export function drawOverlay(ctx: Ctx, o: OverlayInput, t: number, only?: Set<num
     ctx.textAlign = "center";
     ctx.textBaseline = "middle";
     ctx.fillText(name, x + w / 2, ly + 9);
-    ctx.font = `italic 10px ${fonts.fell}`;
+    ctx.font = `italic 10px ${fonts.book}`;
     ctx.fillStyle = INK;
     ctx.fillText(when, x + w / 2, ly + 19);
   }

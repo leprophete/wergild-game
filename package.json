@@ -3,13 +3,13 @@
   "version": "0.1.0",
   "private": true,
   "scripts": {
-    "dev": "next dev",
+    "dev": "next dev --turbopack",
     "build": "next build",
     "start": "next start",
     "lint": "eslint",
     "seed:gen": "tsx scripts/gen-seed.ts",
     "devnet": "tsx scripts/devnet-token.ts",
-    "test": "tsx tests/zones.test.ts && tsx tests/banner.test.ts && tsx tests/chat.test.ts",
+    "test": "tsx tests/force.test.ts && tsx tests/warstrip.test.ts && tsx tests/zones.test.ts && tsx tests/banner.test.ts && tsx tests/chat.test.ts",
     "test:chat-api": "node tests/chat-api.mjs",
     "map:images": "node scripts/gen-map-images.mjs"
   },

@@ -8,11 +8,11 @@ import { onTick, type Ticket } from "@/lib/ticker";
  * The living map: a light canvas laid over the cached map (under the illuminated frame), never
  * catching the pointer. Smoke over the burning mill of the Burnt Fields, mist drifting over the
  * Cradle Fen (and lightly over the sea), the river flowing south, glints on the sea, embers in
- * the fire, campfires on the strongest cells, rippling pennants, a crow every five minutes,
+ * the fire, campfires on the strongest cells, rippling pennants,
  * candles in the windows at night (UTC), and the golden sheen of the hourly score.
  *
  * Performance rules:
- *  - 15 frames a second for the slow drift, 30 at most while the crow flies or the sheen sweeps,
+ *  - 15 frames a second for the slow drift, 30 at most while the score sheen sweeps,
  *    on the page's shared slow clock (lib/ticker: the banners sway in the same frames);
  *  - stopped while the tab is hidden, while the map is off screen, and with
  *    prefers-reduced-motion (then the pennants go back to the cached map, still);
@@ -33,7 +33,7 @@ export interface AmbientHost {
   fires(): { x: number; y: number }[];
 }
 
-/** Slow things (smoke, mist, glints, pennants) at 15 frames a second; the crow and the score sheen at 30. */
+/** Slow things (smoke, mist, glints, pennants) at 15 frames a second; the score sheen at 30. */
 const SLOW_FPS = 15;
 const FAST_FPS = 30;
 const C = CELL;
@@ -168,11 +168,6 @@ const CANDLES: [number, number][] = [
   [11.9, 10.1],
 ].map(([x, y]) => [x * C, y * C]);
 
-/** The crow: once 8 s after arrival, then every 5 minutes. */
-const CROW_FIRST_S = 8;
-const CROW_EVERY_S = 300;
-const CROW_FLIGHT_S = 11;
-
 export class Ambient {
   private canvas: HTMLCanvasElement;
   private host: AmbientHost;
@@ -196,11 +191,6 @@ export class Ambient {
   } | null = null;
   private flowLoading = false;
   private flowStep = -1;
-  private crowFrames: HTMLImageElement[] = [];
-  private crow: { start: number; dir: 1 | -1; y0: number; y1: number } | null =
-    null;
-  private nextCrow = 0;
-  private crowArmed = false;
   private sheen: { path: Path2D; start: number } | null = null;
   /** frames drawn (dev stats) */
   frames = 0;
@@ -215,11 +205,6 @@ export class Ambient {
     if (this.living === on) return;
     this.living = on;
     if (on) {
-      if (!this.crowArmed) {
-        this.crowArmed = true;
-        this.nextCrow = performance.now() + CROW_FIRST_S * 1000;
-      }
-      this.loadCrow();
       this.loadFlow();
     }
     this.kick();
@@ -246,13 +231,6 @@ export class Ambient {
     this.kick();
   }
 
-  /** Dev: send a crow now. */
-  crowNow() {
-    this.loadCrow();
-    this.nextCrow = performance.now();
-    this.kick();
-  }
-
   destroy() {
     this.ticket?.stop();
     this.ticket = null;
@@ -272,7 +250,7 @@ export class Ambient {
   }
   private tick = (t: number) => {
     this.draw(t);
-    this.ticket?.setFps(this.crow || this.sheen ? FAST_FPS : SLOW_FPS);
+    this.ticket?.setFps(this.sheen ? FAST_FPS : SLOW_FPS);
     if (!this.wants()) this.kick();
   };
 
@@ -347,19 +325,6 @@ export class Ambient {
       };
     };
     img.src = "/map/world@1x.webp";
-  }
-
-  private loadCrow() {
-    if (this.crowFrames.length) return;
-    this.crowFrames = [
-      "/ornaments/web/crow_wings_up.webp",
-      "/ornaments/web/crow_wings_down.webp",
-    ].map((src) => {
-      const im = new Image();
-      im.decoding = "async";
-      im.src = src;
-      return im;
-    });
   }
 
   /**
@@ -652,51 +617,6 @@ export class Ambient {
           ? t * 3.1 + hash(mk.x, mk.y) * 6.28
           : undefined;
         pennant(ctx, mk.x, mk.y, FACTION_BY_ID[z.owner].color, px, phase);
-      }
-    }
-
-    // the crow
-    if (this.living) {
-      if (
-        !this.crow &&
-        now >= this.nextCrow &&
-        this.crowFrames.every((f) => f.complete && f.naturalWidth)
-      ) {
-        const dir: 1 | -1 = Math.random() < 0.5 ? 1 : -1;
-        const y0 = (3 + Math.random() * 14) * C;
-        this.crow = {
-          start: now,
-          dir,
-          y0,
-          y1: y0 + (Math.random() - 0.4) * 6 * C,
-        };
-      }
-      const c = this.crow;
-      if (c) {
-        const u = (now - c.start) / (CROW_FLIGHT_S * 1000);
-        if (u >= 1) {
-          this.crow = null;
-          this.nextCrow = c.start + CROW_EVERY_S * 1000;
-        } else {
-          const from = -4 * C;
-          const to = WORLD_W + 4 * C;
-          const x = c.dir > 0 ? from + (to - from) * u : to - (to - from) * u;
-          const y = c.y0 + (c.y1 - c.y0) * u + Math.sin(u * Math.PI * 3) * 10;
-          // flaps, then glides a while (wings down), then flaps again
-          const gliding = Math.sin(u * 9) > 0.55;
-          const im = this.crowFrames[gliding ? 1 : Math.floor(t * 5.5) % 2];
-          const cw = 2.6 * C;
-          const ch = (cw * im.naturalHeight) / im.naturalWidth;
-          if (seen(x, y, cw)) {
-            ctx.save();
-            ctx.translate(x, y);
-            // the drawings face left: mirrored when flying east
-            if (c.dir > 0) ctx.scale(-1, 1);
-            ctx.globalAlpha = clamp01(Math.min(u, 1 - u) / 0.04) * 0.92;
-            ctx.drawImage(im, -cw / 2, -ch / 2, cw, ch);
-            ctx.restore();
-          }
-        }
       }
     }
 

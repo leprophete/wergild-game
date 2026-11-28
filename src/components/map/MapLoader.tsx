@@ -237,7 +237,7 @@ export function MapLoader() {
           />
         </div>
       </div>
-      <p className="absolute bottom-[9vh] left-0 right-0 text-center font-fell text-[clamp(20px,2.6vw,30px)] italic text-parchment [text-shadow:0_2px_6px_rgba(20,12,6,0.95),0_0_18px_rgba(20,12,6,0.8)]">
+      <p className="absolute bottom-[9vh] left-0 right-0 text-center font-book text-[clamp(20px,2.6vw,30px)] italic text-parchment [text-shadow:0_2px_6px_rgba(20,12,6,0.95),0_0_18px_rgba(20,12,6,0.8)]">
         Unrolling the map…
       </p>
     </div>

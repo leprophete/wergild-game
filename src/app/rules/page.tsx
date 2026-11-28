@@ -26,7 +26,7 @@ function Rule({ no, title, art, children }: { no: number; title: string; art: Re
       </div>
       <div>
         <h2 className="font-display text-lg tracking-[0.12em] text-gold">{title}</h2>
-        <div className="mt-2 space-y-2 text-[15px] leading-relaxed text-parchment/80 [&_b]:font-semibold [&_b]:text-parchment [&_code]:font-mono [&_code]:text-gold/90">
+        <div className="mt-2 space-y-2 text-[15px] leading-relaxed text-parchment/80 [&_b]:font-semibold [&_b]:text-parchment [&_code]:font-book [&_code]:text-gold/90">
           {children}
         </div>
       </div>
@@ -40,7 +40,7 @@ export default function RulesPage() {
       <div className="mx-auto max-w-3xl">
         <header className="text-center">
           <h1 className="font-display text-2xl tracking-[0.2em] text-gold">THE RULES OF THE WAR</h1>
-          <p className="mt-1 font-fell text-lg italic text-parchment/70">“Every token has a price in blood.”</p>
+          <p className="mt-1 font-book text-lg italic text-parchment/70">“Every token has a price in blood.”</p>
         </header>
         <Lore className="mt-6 text-[18px] lg:-mx-20">
           Hear ye: five Banners fight over one old map. Whoever holds $WERGILD holds soldiers; whoever holds the most land
@@ -49,7 +49,7 @@ export default function RulesPage() {
         </Lore>
 
         <nav aria-label="Rules" className="mt-6 flex flex-wrap justify-center gap-2 text-xs">
-          {["Soldiers", "Seniority", "Banners", "Deployment", "Battles", "Selling", "Score", "Seasons", "Events", "Excluded"].map(
+          {["Soldiers", "Seniority", "Banners", "Deployment", "Battles", "Selling", "Score", "Seasons", "Events", "Excluded", "The Tithe"].map(
             (t, i) => (
               <a key={t} href={`#rule-${i + 1}`} className="rounded-full border border-gold/25 px-2.5 py-1 text-parchment/70 hover:border-gold/60 hover:text-parchment">
                 {i + 1}. {t}
@@ -75,6 +75,10 @@ export default function RulesPage() {
             <p>
               <b>Force = soldiers × (1 + min(days held, {G.VETERAN_MAX_DAYS}) / {G.VETERAN_MAX_DAYS})</b>. A soldier is
               worth ×1 the day it is bought and ×2 after {G.VETERAN_MAX_DAYS} days.
+            </p>
+            <p>
+              Above <b>{n(G.DIMINISHING_THRESHOLD)} force</b>, each extra soldier counts for less (the excess goes under a
+              square root): an army of 100,000 force fights with <b>40,000</b>.
             </p>
             <p>
               Buying more dilutes your seniority (a weighted average). Selling does not change it, but the soldiers sold are
@@ -222,6 +226,28 @@ export default function RulesPage() {
               ) : (
                 <span className="italic text-parchment/60">published here at launch.</span>
               )}
+            </p>
+          </Rule>
+
+          <Rule
+            no={11}
+            title="THE TITHE"
+            art={
+              <svg viewBox="0 0 60 60" className="h-full w-full" aria-hidden>
+                <path d="M30 10 C34 17 36 21 36 25 C36 29 33.5 31 30 31 C26.5 31 24 29 24 25 C24 21 26 17 30 10 Z" fill="#C9A24B" />
+                <rect x="24" y="33" width="12" height="17" rx="1" fill="#2A1F14" />
+              </svg>
+            }
+          >
+            <p>
+              For a thousand years, the monks copied what the world was about to forget. The Keeper still does. One tenth of
+              every creator fee is his tithe, given each Sunday to the World Monuments Fund; the rest is given to the fire,
+              and the Keeper buys back the war and burns it. Every gift and every burn is on-chain.
+            </p>
+            <p>
+              <Link href="/tithe" className="text-gold underline decoration-gold/40 underline-offset-4 hover:text-parchment">
+                Visit the Chapel →
+              </Link>
             </p>
           </Rule>
         </div>

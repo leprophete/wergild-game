@@ -16,6 +16,8 @@ export interface MapPayload {
   lastHour: Record<FactionId, number>;
   /** the last scored hours (newest first, 8 at most): [hour (ms), points per Banner index] — the Chronicle */
   hours?: [number, number[]][];
+  /** latest cells.captured_at of the season (ms): the war strip's "last battle"; null if none yet */
+  lastBattleAt?: number | null;
   generatedAt: number;
 }
 
@@ -43,7 +45,7 @@ export async function loadMapPayload(sb: SupabaseClient): Promise<MapPayload | n
   if (sErr) throw sErr;
   if (!season) return null;
 
-  const [cells, strengths, events, ticks] = await Promise.all([
+  const [cells, strengths, events, ticks, battle] = await Promise.all([
     fetchAll<{ id: number; x: number; y: number; owner_faction_id: string | null; contested: boolean }>((a, b) =>
       sb.from("cells").select("id, x, y, owner_faction_id, contested").eq("season_id", season.id).order("id").range(a, b),
     ),
@@ -60,8 +62,18 @@ export async function loadMapPayload(sb: SupabaseClient): Promise<MapPayload | n
     fetchAll<{ faction_id: string; points: number; hour: string }>((a, b) =>
       sb.from("score_ticks").select("faction_id, points, hour").eq("season_id", season.id).order("hour").range(a, b),
     ),
+    sb
+      .from("cells")
+      .select("captured_at")
+      .eq("season_id", season.id)
+      .not("captured_at", "is", null)
+      .order("captured_at", { ascending: false })
+      .limit(1)
+      .maybeSingle(),
   ]);
   if (events.error) throw events.error;
+  // the last battle is extra: if it cannot be read, the strip simply leaves it out
+  const lastBattle = battle.error ? null : (battle.data as { captured_at: string } | null)?.captured_at;
 
   const localOf = new Map<number, number>();
   const outCells: [number, 0 | 1][] = [];
@@ -113,6 +125,7 @@ export async function loadMapPayload(sb: SupabaseClient): Promise<MapPayload | n
     })),
     scores,
     lastHour,
+    lastBattleAt: lastBattle ? Date.parse(lastBattle) : null,
     generatedAt: Date.now(),
   };
 }

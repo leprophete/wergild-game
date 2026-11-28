@@ -1,7 +1,7 @@
 "use client";
 
 import Link from "next/link";
-import { TOKEN_DECIMALS, VETERAN_MAX_DAYS } from "@config/game";
+import { DIMINISHING_THRESHOLD, TOKEN_DECIMALS, VETERAN_MAX_DAYS } from "@config/game";
 import { FACTION_BY_ID } from "@/lib/factions";
 import { useSession } from "@/components/wallet/SessionProvider";
 import { useWalletModal } from "@/components/wallet/WalletModal";
@@ -19,7 +19,7 @@ function Stat({ label, value, hint }: { label: string; value: string; hint?: str
   return (
     <div className="rounded-md border border-gold/20 bg-white/[0.03] px-4 py-3">
       <div className="text-[11px] font-medium uppercase tracking-wider text-parchment/50">{label}</div>
-      <div className="mt-0.5 font-mono text-xl text-parchment">{value}</div>
+      <div className="mt-0.5 font-book text-xl text-parchment">{value}</div>
       {hint && <div className="text-[11px] text-parchment/45">{hint}</div>}
     </div>
   );
@@ -29,7 +29,7 @@ export default function MeClient() {
   const { status, me } = useSession();
   const { open } = useWalletModal();
 
-  if (status === "loading") return <p className="text-center font-fell italic text-parchment/60">Fetching your shield…</p>;
+  if (status === "loading") return <p className="text-center font-book italic text-parchment/60">Fetching your shield…</p>;
   if (status !== "signed-in" || !me) {
     return (
       <div className="mx-auto max-w-md text-center">
@@ -56,9 +56,9 @@ export default function MeClient() {
         )}
         <div>
           <h1 className="font-display text-2xl tracking-[0.2em] text-gold">MY SHIELD</h1>
-          <p className="mt-1 break-all font-mono text-sm text-parchment/70">{me.wallet}</p>
+          <p className="mt-1 break-all font-book text-sm text-parchment/70">{me.wallet}</p>
           {f ? (
-            <p className="mt-1 font-fell text-lg italic text-parchment/85">
+            <p className="mt-1 font-book text-lg italic text-parchment/85">
               Sworn to {f.name} · “{f.motto}”
             </p>
           ) : (
@@ -79,7 +79,15 @@ export default function MeClient() {
       <div className="mt-8 grid grid-cols-2 gap-3 md:grid-cols-3">
         <Stat label="$WERGILD held" value={tokens(me.balance)} />
         <Stat label="Soldiers" value={fmt(me.soldiers)} hint="1 per 1,000 $WERGILD" />
-        <Stat label="Force" value={fmt(me.force)} hint={`soldiers × ${me.veteranMultiplier.toFixed(2)}`} />
+        <Stat
+          label="Force"
+          value={fmt(me.force)}
+          hint={
+            me.rawForce > DIMINISHING_THRESHOLD
+              ? `Diminishing above ${fmt(DIMINISHING_THRESHOLD)}`
+              : `soldiers × ${me.veteranMultiplier.toFixed(2)}`
+          }
+        />
         <Stat label="Seniority" value={`${me.ageDays} d`} hint={`×2 at ${VETERAN_MAX_DAYS} days`} />
         <Stat label="Veteran bonus" value={`+${Math.round((me.veteranMultiplier - 1) * 100)}%`} />
         <Stat label="Reserve" value={fmt(me.reserve)} hint={`${fmt(me.deployed)} deployed`} />
@@ -91,7 +99,7 @@ export default function MeClient() {
       <section className="mt-8">
         <h2 className="font-display text-sm tracking-[0.18em] text-gold">BADGES</h2>
         {me.badges.length === 0 ? (
-          <p className="mt-3 font-fell italic text-parchment/70">No badge yet. The ten most renowned of each season are honoured for ever.</p>
+          <p className="mt-3 font-book italic text-parchment/70">No badge yet. The ten most renowned of each season are honoured for ever.</p>
         ) : (
           <ul className="mt-2 flex flex-wrap gap-2">
             {me.badges.map((b) => (

@@ -10,7 +10,10 @@ export interface MeResponse {
   soldiers: number;
   ageDays: number;
   veteranMultiplier: number;
+  /** effective force (rule 2, diminishing above DIMINISHING_THRESHOLD): what counts everywhere */
   force: number;
+  /** floor(soldiers × veteran multiplier), before the diminishing rule */
+  rawForce: number;
   reserve: number;
   deployed: number;
   switchesLeft: number;

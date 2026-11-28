@@ -60,3 +60,19 @@ begin
 
   raise exception 'ROLLBACK — results:%', log;
 end $$;
+
+-- cells.captured_at (20261126120000_last_battle): the war strip's "last battle". Rolled back.
+do $$
+declare log text := ''; a text := 'StripTestAxxxxxxxxxxxxxxxxxxxxxxxxxxx'; b text := 'StripTestBxxxxxxxxxxxxxxxxxxxxxxxxxxx'; c bigint; s bigint;
+begin
+  select c2.id, c2.season_id into c, s from public.cells c2 join public.seasons se on se.id = c2.season_id and se.status = 'active'
+  where c2.kind = 'normal' and c2.base_faction_id is null and c2.owner_faction_id is null order by c2.id limit 1;
+  insert into public.players (wallet, faction_id) values (a, 'wretches'), (b, 'goblins');
+  insert into public.deployments (wallet, cell_id, season_id, force) values (a, c, s, 100);
+  perform public.recompute_cell(c);
+  log := log || format(E'\n1 neutral taken: owner=%s captured_at=%s (expect wretches, null: no Banner lost it)', (select owner_faction_id from public.cells where id=c), coalesce((select captured_at::text from public.cells where id=c),'null'));
+  insert into public.deployments (wallet, cell_id, season_id, force) values (b, c, s, 200);
+  perform public.recompute_cell(c);
+  log := log || format(E'\n2 battle: owner=%s captured_at set=%s (expect goblins, t)', (select owner_faction_id from public.cells where id=c), (select captured_at is not null from public.cells where id=c));
+  raise exception 'ROLLBACK — results:%', log;
+end $$;

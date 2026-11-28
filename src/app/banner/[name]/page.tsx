@@ -1,4 +1,5 @@
 /* eslint-disable @next/next/no-img-element */
+import { shownSeason } from "@/lib/season";
 import type { Metadata } from "next";
 import Link from "next/link";
 import { notFound } from "next/navigation";
@@ -45,7 +46,7 @@ function Stat({ label, value, hint }: { label: string; value: string; hint?: str
   return (
     <div className="rounded-md border border-gold/20 bg-white/[0.03] px-3 py-2.5">
       <div className="text-[10px] font-medium uppercase tracking-wider text-parchment/50">{label}</div>
-      <div className="font-mono text-lg text-parchment">{value}</div>
+      <div className="font-book text-lg text-parchment">{value}</div>
       {hint && <div className="text-[11px] text-parchment/45">{hint}</div>}
     </div>
   );
@@ -80,7 +81,7 @@ export default async function BannerPageView({ params }: Props) {
             <div className="flex items-start gap-4">
               <div className="min-w-0 flex-1">
                 <h1 className="font-display text-3xl tracking-[0.16em] text-gold">{f.name.toUpperCase()}</h1>
-                <p className="mt-1 font-fell text-xl italic text-parchment/85">“{f.motto}”</p>
+                <p className="mt-1 font-book text-xl italic text-parchment/85">“{f.motto}”</p>
                 <p className="mt-1 text-sm text-parchment/55">Homeland: {f.homeland}</p>
               </div>
               {/* the homeland vignette, framed */}
@@ -95,7 +96,7 @@ export default async function BannerPageView({ params }: Props) {
                 <Stat
                   label="Rank"
                   value={b.rank ? `#${b.rank} of 5` : "—"}
-                  hint={b.season ? `Season ${roman(b.season.number)}` : "no season running"}
+                  hint={b.season ? `Season ${roman(shownSeason(b.season).number)}` : "no season running"}
                 />
                 <Stat label="Points this season" value={fmt(b.points)} hint={`+${fmt(b.lastHour)} last hour`} />
                 <Stat label="Members" value={fmt(b.members)} />
@@ -112,7 +113,7 @@ export default async function BannerPageView({ params }: Props) {
                 </div>
               </div>
             ) : (
-              <p className="mt-5 font-fell italic text-parchment/60">The heralds could not be reached. Try again in a moment.</p>
+              <p className="mt-5 font-book italic text-parchment/60">The heralds could not be reached. Try again in a moment.</p>
             )}
             <div className="mt-5 flex flex-wrap gap-3">
               <Link href="/join" className="rounded-md bg-gold px-5 py-2 text-sm font-semibold text-charcoal hover:brightness-110">
@@ -147,7 +148,7 @@ export default async function BannerPageView({ params }: Props) {
                   {b.season ? (
                     <PointsHistory history={b.history} focus={f.id} startsAt={b.season.startsAt} endsAt={b.season.endsAt} />
                   ) : (
-                    <p className="font-fell italic text-parchment/55">No season is running.</p>
+                    <p className="font-book italic text-parchment/55">No season is running.</p>
                   )}
                 </div>
               </section>
@@ -157,7 +158,7 @@ export default async function BannerPageView({ params }: Props) {
                   TOP CONTRIBUTORS
                 </h2>
                 {b.top.length === 0 ? (
-                  <p className="mt-3 font-fell italic text-parchment/55">No Renown earned yet this season.</p>
+                  <p className="mt-3 font-book italic text-parchment/55">No Renown earned yet this season.</p>
                 ) : (
                   <table className="mt-3 w-full text-sm">
                     <thead>
@@ -170,11 +171,11 @@ export default async function BannerPageView({ params }: Props) {
                     <tbody>
                       {b.top.map((p) => (
                         <tr key={p.wallet} className="border-b border-white/5 text-parchment/85">
-                          <td className="py-1.5 font-mono text-parchment/50">{p.rank}</td>
-                          <td className="py-1.5 font-mono" title={p.wallet}>
+                          <td className="py-1.5 font-book text-parchment/50">{p.rank}</td>
+                          <td className="py-1.5 font-book" title={p.wallet}>
                             {short(p.wallet)}
                           </td>
-                          <td className="py-1.5 text-right font-mono">
+                          <td className="py-1.5 text-right font-book">
                             {p.renown.toLocaleString("en-US", { maximumFractionDigits: p.renown < 100 ? 2 : 0 })}
                           </td>
                         </tr>

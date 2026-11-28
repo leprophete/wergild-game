@@ -1,13 +1,16 @@
 import type { Metadata, Viewport } from "next";
-import { Cinzel, IM_Fell_English, Inter, JetBrains_Mono } from "next/font/google";
+import { Cinzel, EB_Garamond } from "next/font/google";
 import "./globals.css";
 import Providers from "@/components/wallet/Providers";
 import { IlluminationDefs } from "@/components/IlluminatedInitial";
+import PageTurn from "@/components/book/PageTurn";
+import SoundToggle from "@/components/SoundToggle";
+import ChapelFooter from "@/components/ChapelFooter";
+
 
 const cinzel = Cinzel({ subsets: ["latin"], weight: ["400", "600", "700"], variable: "--nf-cinzel" });
-const fell = IM_Fell_English({ subsets: ["latin"], weight: "400", style: ["normal", "italic"], variable: "--nf-fell" });
-const inter = Inter({ subsets: ["latin"], variable: "--nf-inter" });
-const mono = JetBrains_Mono({ subsets: ["latin"], variable: "--nf-mono" });
+// the variable font (no weight list): Google serves it from plain URLs (static instances come as "l/font?kit=" URLs, which Turbopack cannot load)
+const book = EB_Garamond({ subsets: ["latin"], style: ["normal", "italic"], variable: "--nf-book" });
 
 export const metadata: Metadata = {
   title: "$WERGILD",
@@ -23,10 +26,13 @@ export const viewport: Viewport = {
 
 export default function RootLayout({ children }: Readonly<{ children: React.ReactNode }>) {
   return (
-    <html lang="en" className={`${cinzel.variable} ${fell.variable} ${inter.variable} ${mono.variable}`}>
-      <body className="bg-charcoal font-sans text-parchment antialiased">
+    <html lang="en" className={`${cinzel.variable} ${book.variable}`}>
+      <body className="bg-charcoal font-book text-parchment antialiased">
         <IlluminationDefs />
         <Providers>{children}</Providers>
+        <ChapelFooter />
+        <PageTurn />
+        <SoundToggle />
       </body>
     </html>
   );

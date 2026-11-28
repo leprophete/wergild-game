@@ -3,8 +3,9 @@
 import Link from "next/link";
 import { useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
-import { FACTION_CAP_PCT } from "@config/game";
-import { FACTIONS, FACTION_BY_ID, type FactionId } from "@/lib/factions";
+import { FACTION_CAP_PCT, LAUNCHED } from "@config/game";
+import { FACTIONS, FACTION_BY_ID, type Faction, type FactionId } from "@/lib/factions";
+import type { RankingResponse } from "@/lib/game/ranking";
 import type { BannerStatus } from "@/lib/game/types";
 import { useSession } from "@/components/wallet/SessionProvider";
 import { useWalletModal } from "@/components/wallet/WalletModal";
@@ -18,6 +19,7 @@ export default function JoinClient() {
   const { status, me, refresh } = useSession();
   const { open } = useWalletModal();
   const [banners, setBanners] = useState<Record<string, BannerStatus>>({});
+  const [points, setPoints] = useState<Record<string, number> | null>(null);
   const [confirm, setConfirm] = useState<FactionId | null>(null);
   const [pending, setPending] = useState<FactionId | null>(null);
   const [error, setError] = useState<string | null>(null);
@@ -26,6 +28,12 @@ export default function JoinClient() {
     fetch("/api/factions", { cache: "no-store" })
       .then((r) => (r.ok ? r.json() : []))
       .then((list: BannerStatus[]) => setBanners(Object.fromEntries(list.map((b) => [b.faction, b]))))
+      .catch(() => {});
+    // points this season (real data only; before launch the plates show "—")
+    if (!LAUNCHED) return;
+    fetch("/api/ranking", { cache: "no-store" })
+      .then((r) => (r.ok ? r.json() : null))
+      .then((d: RankingResponse | null) => d && setPoints(Object.fromEntries(d.factions.map((f) => [f.id, f.points]))))
       .catch(() => {});
   }, []);
 
@@ -88,76 +96,39 @@ export default function JoinClient() {
         {error && <p className="mt-4 text-sm text-[#e7b4a8]">{error}</p>}
       </div>
 
-      {/* the five Banners, hanging side by side */}
-      <div className="mt-10 flex snap-x snap-mandatory gap-5 overflow-x-auto pb-4 md:justify-center md:gap-6 md:overflow-visible">
+      {/* the five Banners, one illustrated plate each, one after another */}
+      <div className="plates mt-10">
         {FACTIONS.map((f, i) => {
           const b = banners[f.id];
-          const closed = b?.closed && f.id !== current;
+          const closed = !!b?.closed && f.id !== current;
           const mine = f.id === current;
-          const disabled = !!pending || (!!signedIn && !mine && (!!closed || !canSwitch));
+          const disabled = !!pending || (!!signedIn && !mine && (closed || !canSwitch));
           return (
-            <div key={f.id} className="flex w-[150px] shrink-0 snap-center flex-col items-center md:w-[170px]">
-              <div className="h-[3px] w-[110%] rounded-full bg-gradient-to-r from-transparent via-gold/70 to-transparent" />
-              <Link href={`/banner/${f.id}`} className="mt-2 text-xs text-gold/80 hover:text-gold hover:underline">
-                About this Banner →
-              </Link>
-              <button
-                onClick={() => onPick(f.id)}
-                disabled={disabled}
-                className={`banner-sway group relative mt-0 transition ${closed ? "opacity-45 grayscale" : ""} ${
-                  mine ? "drop-shadow-[0_0_18px_rgba(201,162,75,0.55)]" : "hover:-translate-y-1"
-                } disabled:cursor-not-allowed`}
-                style={{ animationDelay: `${-i * 1.1}s` }}
-                aria-label={`${f.name}: ${f.motto}`}
-              >
-                {/* eslint-disable-next-line @next/next/no-img-element */}
-                <img src={f.banner} alt={f.name} draggable={false} className="h-[420px] w-auto md:h-[480px]" />
-                {closed && (
-                  <span className="absolute left-1/2 top-1/2 -translate-x-1/2 -translate-y-1/2 -rotate-12 rounded border-2 border-blood bg-charcoal/80 px-2 py-0.5 font-display text-sm tracking-[0.2em] text-[#e7b4a8]">
-                    CLOSED
-                  </span>
-                )}
-              </button>
-              <h2 className="mt-3 text-center font-display text-sm tracking-[0.15em] text-parchment">{f.name.toUpperCase()}</h2>
-              <dl className="mt-2 grid w-full grid-cols-2 gap-x-2 text-xs">
-                <dt className="text-parchment/50">Members</dt>
-                <dd className="text-right font-mono text-parchment/90">{b ? fmt(b.members) : "—"}</dd>
-                <dt className="text-parchment/50">Force</dt>
-                <dd className="text-right font-mono text-parchment/90">{b ? fmt(b.force) : "—"}</dd>
-                <dt className="text-parchment/50">Share</dt>
-                <dd className={`text-right font-mono ${closed ? "text-[#e7b4a8]" : "text-parchment/90"}`}>
-                  {b ? `${b.sharePct}%` : "—"}
-                </dd>
-              </dl>
-              <Link href={`/banner/${f.id}`} className="mt-2 text-xs text-gold/80 hover:text-gold hover:underline">
-                About this Banner →
-              </Link>
-              <button
-                onClick={() => onPick(f.id)}
-                disabled={disabled}
-                className={`mt-3 w-full rounded-md py-1.5 text-sm font-semibold transition disabled:cursor-not-allowed disabled:opacity-40 ${
-                  mine ? "border border-gold text-gold" : "bg-gold text-charcoal hover:brightness-110"
-                }`}
-              >
-                {pending === f.id
-                  ? "Swearing…"
-                  : mine
-                    ? "Your Banner"
-                    : closed
-                      ? "Closed"
-                      : !signedIn
-                        ? "Swear the oath"
-                        : current
-                          ? canSwitch
-                            ? "Change to this"
-                            : "Locked"
-                          : "Swear the oath"}
-              </button>
-            </div>
+            <Plate
+              key={f.id}
+              faction={f}
+              first={i === 0}
+              stats={
+                LAUNCHED && b
+                  ? { sworn: fmt(b.members), points: points ? fmt(points[f.id] ?? 0) : "—", share: `${b.sharePct}%` }
+                  : { sworn: "—", points: "—", share: "—" }
+              }
+              action={
+                mine ? (
+                  <span className="plate-badge">Your Banner</span>
+                ) : closed ? (
+                  <span className="plate-badge plate-badge-closed">Closed to newcomers</span>
+                ) : (
+                  <button type="button" onClick={() => onPick(f.id)} disabled={disabled} className="wax-btn plate-btn">
+                    {pending === f.id ? "Swearing…" : current && !canSwitch ? "Oath locked this season" : "Swear to this Banner"}
+                  </button>
+                )
+              }
+            />
           );
         })}
       </div>
-      <p className="mt-6 text-center text-xs text-parchment/40">
+      <p className="mt-10 text-center text-[15px] italic text-parchment/55">
         A Banner holding more than {FACTION_CAP_PCT}% of the realm&apos;s force is closed to newcomers until it falls back
         below.
       </p>
@@ -191,5 +162,86 @@ export default function JoinClient() {
         </div>
       )}
     </div>
+  );
+}
+
+/**
+ * Each plate's size and where its empty parchment column lies (inside the gold frame), in % of
+ * the plate: left, right, top, bottom. Tuned by eye on each picture.
+ */
+const PLATES: Record<FactionId, { w: number; h: number; box: [number, number, number, number] }> = {
+  goblins: { w: 938, h: 1670, box: [69.5, 4.5, 12, 10] },
+  changelings: { w: 1024, h: 1536, box: [65.5, 5, 11, 9] },
+  knaves: { w: 938, h: 1670, box: [69.5, 4.5, 12, 10] },
+  unburied: { w: 938, h: 1670, box: [69.5, 4.5, 12, 10] },
+  wretches: { w: 938, h: 1670, box: [69.5, 4.5, 12, 10] },
+};
+
+/**
+ * One Banner's plate (public/factions/plates/<id>.webp): an engraved illustration with an empty
+ * parchment column on its right, shown whole at its own ratio (never cropped). The real text is
+ * HTML, laid over that column on larger screens and under the picture on phones.
+ */
+function Plate({
+  faction: f,
+  first,
+  stats,
+  action,
+}: {
+  faction: Faction;
+  first: boolean;
+  stats: { sworn: string; points: string; share: string };
+  action: React.ReactNode;
+}) {
+  const pl = PLATES[f.id];
+  const [l, r, t, b] = pl.box;
+  return (
+    <article
+      className="plate"
+      aria-labelledby={`plate-${f.id}`}
+      style={{ "--pl": `${l}%`, "--pr": `${r}%`, "--pt": `${t}%`, "--pb": `${b}%` } as React.CSSProperties}
+    >
+      <div className="plate-art">
+        {/* eslint-disable-next-line @next/next/no-img-element */}
+        <img
+          src={`/factions/plates/${f.id}.webp`}
+          alt=""
+          width={pl.w}
+          height={pl.h}
+          loading={first ? "eager" : "lazy"}
+          fetchPriority={first ? "high" : "auto"}
+          decoding="async"
+          draggable={false}
+        />
+      </div>
+      <div className="plate-text">
+        <h2 id={`plate-${f.id}`} className="plate-title">
+          {f.name}
+        </h2>
+        <p className="plate-motto">“{f.motto}”</p>
+        <dl className="plate-stats">
+          <div>
+            <dt>Homeland</dt>
+            <dd>{f.homeland}</dd>
+          </div>
+          <div>
+            <dt>Sworn players</dt>
+            <dd>{stats.sworn}</dd>
+          </div>
+          <div>
+            <dt>Points this season</dt>
+            <dd>{stats.points}</dd>
+          </div>
+          <div>
+            <dt>Share of force</dt>
+            <dd>{stats.share}</dd>
+          </div>
+        </dl>
+        <div className="plate-action">{action}</div>
+      </div>
+      <Link href={`/banner/${f.id}`} className="plate-more">
+        About this Banner →
+      </Link>
+    </article>
   );
 }

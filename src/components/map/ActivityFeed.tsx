@@ -19,7 +19,7 @@ export function ActivityFeed({ entries }: { entries: FeedEntry[] }) {
         {entries.slice(0, 4).map((e, i) => (
           <li
             key={e.id}
-            className={`font-fell text-[13px] leading-snug text-ink ${i === 0 ? "feed-new" : ""} ${i > 1 ? "hidden md:block" : ""}`}
+            className={`font-book text-[13px] leading-snug text-ink ${i === 0 ? "feed-new" : ""} ${i > 1 ? "hidden md:block" : ""}`}
             style={{ opacity: 1 - i * 0.18 }}
           >
             {e.text}

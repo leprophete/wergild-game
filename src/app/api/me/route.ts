@@ -2,7 +2,7 @@ import { NextResponse } from "next/server";
 import { FACTION_SWITCHES_PER_SEASON, GRID_W } from "@config/game";
 import { getAdminSupabase } from "@/lib/supabase/admin";
 import { getSessionWallet } from "@/lib/auth/session";
-import { currentAgeDays, forceOf, soldiersFromBalance, veteranMultiplier } from "@/lib/game/rules";
+import { currentAgeDays, effectiveForce, rawForceOf, soldiersFromBalance, veteranMultiplier } from "@/lib/game/rules";
 import type { FactionId } from "@/lib/factions";
 import type { MeResponse } from "@/lib/game/types";
 import { syncWallet } from "@/lib/chain/sync";
@@ -70,7 +70,8 @@ export async function GET() {
 
   const ageDays = currentAgeDays(Number(p.age_days), Date.parse(p.age_updated_at));
   const soldiers = soldiersFromBalance(String(p.balance));
-  const force = forceOf(soldiers, ageDays);
+  const rawForce = rawForceOf(soldiers, ageDays);
+  const force = effectiveForce(rawForce);
   const deployed = deployments.reduce((s, d) => s + d.force, 0);
 
   const me: MeResponse = {
@@ -82,6 +83,7 @@ export async function GET() {
     ageDays: Math.floor(ageDays * 10) / 10,
     veteranMultiplier: veteranMultiplier(ageDays),
     force,
+    rawForce,
     reserve: Math.max(0, force - deployed),
     deployed,
     switchesLeft: Math.max(0, FACTION_SWITCHES_PER_SEASON - p.faction_switches),

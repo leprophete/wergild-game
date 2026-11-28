@@ -8,6 +8,13 @@ export const TOKENS_PER_SOLDIER = 1_000;
 
 // Rule 2 — Seniority & veteran bonus (force = soldiers × (1 + min(days, MAX) / MAX))
 export const VETERAN_MAX_DAYS = 30;
+/**
+ * Diminishing force against the biggest holders. With F = floor(soldiers × veteran multiplier):
+ * effective force = F up to the threshold, then threshold + coef × √(F − threshold), floored.
+ * Same function in Postgres (public.effective_force) and TypeScript (effectiveForce).
+ */
+export const DIMINISHING_THRESHOLD = 10000;
+export const DIMINISHING_COEF = 100;
 
 // Rule 3 — Factions
 export const FACTION_COUNT = 5;
@@ -37,6 +44,13 @@ export const SEASON_DAYS = 14;
 /** Seasons start on Monday 17:00 UTC (18:00 Paris in winter, 19:00 in summer). */
 export const SEASON_START_WEEKDAY_UTC = 1;
 export const SEASON_START_HOUR_UTC = 17;
+/**
+ * false until the token launches: every page then shows the war as Season 0, "The Proving
+ * Grounds", not yet begun (header, war strip, Chronicle, map cartouche), whatever season row the
+ * database holds. Flip to true at launch. Read through src/lib/season.ts, never directly.
+ */
+export const LAUNCHED = false;
+export const PROVING_GROUNDS = { number: 0, name: "The Proving Grounds" } as const;
 
 // Rule 9 — Events
 export const EVENT_NOTICE_HOURS = 6;

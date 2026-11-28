@@ -101,8 +101,8 @@ export default function MaskEditor() {
       <p className="mt-1 text-sm text-parchment/70">
         Blue = sea or river (not playable) · orange = bridge (playable) · clear = land · coloured squares = base
         camps · red dots = watchtowers. Click a cell to cycle land → water →
-        bridge. Playable: <span className="font-mono">{(counts["."] ?? 0) + (counts["="] ?? 0)}</span> cells, water:{" "}
-        <span className="font-mono">{counts["~"] ?? 0}</span>.
+        bridge. Playable: <span className="font-book">{(counts["."] ?? 0) + (counts["="] ?? 0)}</span> cells, water:{" "}
+        <span className="font-book">{counts["~"] ?? 0}</span>.
       </p>
       <canvas
         ref={canvasRef}
@@ -122,7 +122,7 @@ export default function MaskEditor() {
           Reset
         </button>
       </div>
-      <pre className="mt-3 overflow-x-auto font-mono text-[11px] leading-tight text-parchment/80">{text}</pre>
+      <pre className="mt-3 overflow-x-auto font-book text-[11px] leading-tight text-parchment/80">{text}</pre>
     </div>
   );
 }

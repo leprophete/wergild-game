@@ -45,7 +45,7 @@ export function ConnectButton({ className = "" }: { className?: string }) {
       >
         {/* eslint-disable-next-line @next/next/no-img-element */}
         {f && <img src={f.crest} alt="" className="h-5 w-auto" />}
-        <span className="font-mono">{shortWallet(me.wallet)}</span>
+        <span className="font-book">{shortWallet(me.wallet)}</span>
       </button>
       {menu && (
         <div className="absolute right-0 top-full z-50 mt-1 w-44 overflow-hidden rounded-md border border-gold/40 bg-[#191613] text-sm shadow-xl">

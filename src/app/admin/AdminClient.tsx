@@ -87,7 +87,7 @@ export default function AdminClient() {
       </div>
     );
   }
-  if (!state) return <p className="text-center font-fell italic text-parchment/60">Opening the war room…</p>;
+  if (!state) return <p className="text-center font-book italic text-parchment/60">Opening the war room…</p>;
 
   const open_ = state.seasons.filter((s) => s.status !== "ended");
 
@@ -95,7 +95,7 @@ export default function AdminClient() {
     <div className="mx-auto max-w-5xl space-y-5">
       <header className="flex flex-wrap items-baseline justify-between gap-2">
         <h1 className="font-display text-2xl tracking-[0.2em] text-gold">ADMIN</h1>
-        <span className="font-mono text-xs text-parchment/50">{short(state.wallet)}</span>
+        <span className="font-book text-xs text-parchment/50">{short(state.wallet)}</span>
       </header>
       {msg && (
         <p role="status" className={`rounded px-3 py-2 text-sm ${msg.ok ? "bg-[#2c3a1c] text-[#cfe3a8]" : "bg-[#3a1c1c] text-[#e7b4a8]"}`}>
@@ -126,7 +126,7 @@ export default function AdminClient() {
               {state.params.map((p) => (
                 <tr key={p.label} className="border-b border-white/5">
                   <td className="py-1 text-parchment/65">{p.label}</td>
-                  <td className="break-all py-1 text-right font-mono text-parchment/90">{p.value}</td>
+                  <td className="break-all py-1 text-right font-book text-parchment/90">{p.value}</td>
                 </tr>
               ))}
             </tbody>
@@ -161,7 +161,7 @@ function SeasonsTable({ state, busy, act }: { state: AdminState; busy: boolean; 
         <tbody>
           {state.seasons.map((s) => (
             <tr key={s.id} className="border-b border-white/5 align-top">
-              <td className="py-1.5 font-mono text-parchment/60">{roman(s.number)}</td>
+              <td className="py-1.5 font-book text-parchment/60">{roman(s.number)}</td>
               <td className="py-1.5">
                 {rename?.id === s.id ? (
                   <form
@@ -180,7 +180,7 @@ function SeasonsTable({ state, busy, act }: { state: AdminState; busy: boolean; 
                   s.name
                 )}
               </td>
-              <td className="py-1.5 font-mono text-xs text-parchment/65">
+              <td className="py-1.5 font-book text-xs text-parchment/65">
                 {utc(s.startsAt)}
                 <br />→ {utc(s.endsAt)}
               </td>
@@ -338,7 +338,7 @@ function Events({ state, busy, act }: { state: AdminState; busy: boolean; act: A
           </label>
         </div>
         {size > 0 && (
-          <p className="font-mono text-xs text-parchment/70">
+          <p className="font-book text-xs text-parchment/70">
             Zone: {zone ? `x ${zone.x}–${zone.x + size - 1}, y ${zone.y}–${zone.y + size - 1}` : "none yet"}
           </p>
         )}
@@ -359,11 +359,11 @@ function Events({ state, busy, act }: { state: AdminState; busy: boolean; act: A
               return (
                 <li key={e.id} className="flex flex-wrap items-center gap-x-3 gap-y-1 py-1.5">
                   <span className="w-24 font-semibold text-parchment/90">{EVENT_NAME[e.type]}</span>
-                  <span className="font-mono text-xs text-parchment/65">
+                  <span className="font-book text-xs text-parchment/65">
                     {utc(e.startsAt)}
                     {e.type !== "plague" && ` → ${utc(e.endsAt)}`}
                   </span>
-                  {e.zone && <span className="font-mono text-xs text-parchment/50">({e.zone.x},{e.zone.y}) {e.zone.w}×{e.zone.h}</span>}
+                  {e.zone && <span className="font-book text-xs text-parchment/50">({e.zone.x},{e.zone.y}) {e.zone.w}×{e.zone.h}</span>}
                   <span className="text-xs text-parchment/45">Season {roman(e.seasonNumber)}</span>
                   <span className="ml-auto text-xs text-parchment/55">
                     {over ? (e.type === "plague" ? "struck" : "over") : started ? "under way" : "announced"}
@@ -441,7 +441,7 @@ function Excluded({ state, busy, act }: { state: AdminState; busy: boolean; act:
           if (await act("/api/admin/excluded", { wallet: wallet.trim(), excluded: true }, "Wallet excluded; its soldiers left the map.")) setWallet("");
         }}
       >
-        <input className={`${input} min-w-0 flex-1 font-mono`} placeholder="Wallet address" value={wallet} onChange={(e) => setWallet(e.target.value)} />
+        <input className={`${input} min-w-0 flex-1 font-book`} placeholder="Wallet address" value={wallet} onChange={(e) => setWallet(e.target.value)} />
         <button className={btn} disabled={busy || wallet.trim().length < 32}>
           Exclude
         </button>
@@ -453,7 +453,7 @@ function Excluded({ state, busy, act }: { state: AdminState; busy: boolean; act:
         <ul className="mt-3 divide-y divide-white/5 text-sm">
           {state.excluded.map((p) => (
             <li key={p.wallet} className="flex items-center gap-2 py-1.5">
-              <span className="min-w-0 flex-1 truncate font-mono text-xs" title={p.wallet}>
+              <span className="min-w-0 flex-1 truncate font-book text-xs" title={p.wallet}>
                 {p.wallet}
               </span>
               <button className={ghost} disabled={busy} onClick={() => void act("/api/admin/excluded", { wallet: p.wallet, excluded: false }, "Wallet readmitted.")}>
@@ -521,7 +521,7 @@ function ChatModeration({ busy, act }: { busy: boolean; act: Act }) {
               <div className="flex flex-wrap items-center gap-2 text-xs text-parchment/55">
                 {/* eslint-disable-next-line @next/next/no-img-element */}
                 <img src={FACTION_BY_ID[m.faction as keyof typeof FACTION_BY_ID]?.crest} alt="" className="h-5 w-auto" />
-                <span className="font-mono text-parchment/85" title={m.wallet}>
+                <span className="font-book text-parchment/85" title={m.wallet}>
                   {m.wallet}
                 </span>
                 <span>{utc(m.at)}</span>
@@ -530,7 +530,7 @@ function ChatModeration({ busy, act }: { busy: boolean; act: Act }) {
                 </span>
                 {m.mutedUntil && <span className="text-gold">silenced until {utc(m.mutedUntil)}</span>}
               </div>
-              <p className="mt-1 whitespace-pre-wrap break-words font-fell text-[15px] text-parchment/90">{m.body}</p>
+              <p className="mt-1 whitespace-pre-wrap break-words font-book text-[15px] text-parchment/90">{m.body}</p>
               <div className="mt-1.5 flex flex-wrap gap-2">
                 <button className={ghost} disabled={busy} onClick={() => void run({ action: "delete", id: m.id }, "Message deleted.")}>
                   Delete message

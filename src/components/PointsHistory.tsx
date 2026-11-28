@@ -19,7 +19,7 @@ export function PointsHistory({
 }) {
   if (history.length < 2) {
     return (
-      <p className="font-fell italic text-parchment/55">
+      <p className="font-book italic text-parchment/55">
         The chronicle of this season has only begun: come back in a few hours.
       </p>
     );
@@ -109,7 +109,7 @@ export function PointsHistory({
                 y={y(v)}
                 textAnchor="end"
                 dominantBaseline="middle"
-                className="fill-parchment/45 font-mono text-[10px]"
+                className="fill-parchment/45 font-book text-[10px]"
               >
                 {v.toLocaleString("en-US")}
               </text>
@@ -122,7 +122,7 @@ export function PointsHistory({
                 x={x(d)}
                 y={H - 8}
                 textAnchor="middle"
-                className="fill-parchment/40 font-mono text-[10px]"
+                className="fill-parchment/40 font-book text-[10px]"
               >
                 {label(d)}
               </text>

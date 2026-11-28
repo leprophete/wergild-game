@@ -52,7 +52,8 @@ export function buildChronicle({
   captures: Capture[];
   hours: [number, number[]][];
   events: GameEvent[];
-  season: { number: number; startsAt: number };
+  /** the shown season (src/lib/season.ts): before launch the war has not begun, so no "began" line */
+  season: { number: number; startsAt: number; open: boolean };
   now: number;
 }): ChronicleEntry[] {
   const out: ChronicleEntry[] = [];
@@ -87,7 +88,7 @@ export function buildChronicle({
     if (e.announcedAt <= now) out.push({ id: `a${e.id}`, at: e.announcedAt, text: `${EVENT_NAME[e.type]} was announced${where}` });
     if (e.startsAt <= now) out.push({ id: `s${e.id}`, at: e.startsAt, text: `${EVENT_NAME[e.type]} began${where}` });
   }
-  if (season.startsAt <= now) out.push({ id: `season${season.number}`, at: season.startsAt, text: season.number > 0 ? `The war of Season ${roman(season.number)} began` : "The war of the Proving Grounds began" });
+  if (season.open && season.startsAt <= now) out.push({ id: `season${season.number}`, at: season.startsAt, text: season.number > 0 ? `The war of Season ${roman(season.number)} began` : "The war of the Proving Grounds began" });
   return out
     .filter((e) => e.at <= now + 60_000)
     .sort((a, b) => b.at - a.at)
@@ -125,11 +126,10 @@ function ChronicleLine({ entry, write }: { entry: ChronicleEntry; write: boolean
   const time = hhmm(entry.at);
   return (
     <li className="leading-snug" aria-label={`${time} — ${full}`}>
-      {/* the hour in clear figures (IM Fell's old-style zeros read as "o") */}
-      <span aria-hidden className="mr-1 font-mono text-[11px] text-gold/70">
+      <span aria-hidden className="mr-1 font-book text-[14px] text-gold/80">
         {time}
       </span>
-      <span aria-hidden className={`font-fell text-[15px] text-parchment/85 ${n < full.length ? "chronicle-caret" : ""}`}>
+      <span aria-hidden className={`font-book text-[16px] text-parchment/90 ${n < full.length ? "chronicle-caret" : ""}`}>
         — {full.slice(0, n)}
       </span>
     </li>
@@ -147,7 +147,7 @@ export function Chronicle({ entries }: { entries: ChronicleEntry[] }) {
   });
   return (
     <section className="mt-6">
-      <h3 className="font-display text-xs tracking-[0.22em] text-gold">THE CHRONICLE</h3>
+      <h3 className="font-display text-[13px] font-semibold tracking-[0.2em] text-gold">THE CHRONICLE</h3>
       {entries.length ? (
         <ul className="mt-3 space-y-1.5" aria-live="polite">
           {entries.map((e) => (
@@ -155,7 +155,7 @@ export function Chronicle({ entries }: { entries: ChronicleEntry[] }) {
           ))}
         </ul>
       ) : (
-        <p className="mt-3 font-fell text-[15px] italic text-parchment/55">The scribes wait for the first blow.</p>
+        <p className="mt-3 font-book text-[16px] italic text-parchment/70">The scribes wait for the first blow.</p>
       )}
     </section>
   );

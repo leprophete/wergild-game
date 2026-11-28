@@ -1,6 +1,7 @@
 "use client";
 
 /* eslint-disable @next/next/no-img-element */
+import { shownSeason } from "@/lib/season";
 import Link from "next/link";
 import { useCallback, useEffect, useState } from "react";
 import { FACTION_BY_ID } from "@/lib/factions";
@@ -66,14 +67,14 @@ export default function RankingClient() {
     <div className="mx-auto max-w-5xl overflow-x-clip">
       <IlluminatedPage>
         {!data ? (
-          <p className={`py-10 text-center font-fell italic text-ink/80 ${T.season}`}>
+          <p className={`py-10 text-center font-book italic text-ink/80 ${T.season}`}>
             {failed ? "The heralds could not be reached. Try again in a moment." : "The heralds count the banners…"}
           </p>
         ) : (
           <>
             {data.season && (
-              <p className={`text-center font-fell italic text-ink/85 ${T.season}`}>
-                Season {roman(data.season.number)} · {data.season.name}
+              <p className={`text-center font-book italic text-ink/85 ${T.season}`}>
+                Season {roman(shownSeason(data.season).number)} · {shownSeason(data.season).name}
               </p>
             )}
 
@@ -102,9 +103,9 @@ export default function RankingClient() {
                           className={`font-display font-semibold leading-tight tracking-[0.05em] text-ink hover:underline ${T.name}`}
                         >
                           {fac.name}
-                          {mine && <span className="ml-2 font-sans text-[12px] uppercase tracking-wider text-[#5c3f0c]">yours</span>}
+                          {mine && <span className="ml-2 font-book text-[12px] uppercase tracking-wider text-[#5c3f0c]">yours</span>}
                         </Link>
-                        <span className={`whitespace-nowrap font-mono text-ink @[560px]:text-right ${T.points}`}>
+                        <span className={`whitespace-nowrap font-book text-ink @[560px]:text-right ${T.points}`}>
                           {fmt(f.points)}
                           <span className={`ml-2 text-ink/80 @[560px]:ml-0 @[560px]:block ${T.perHour}`}>+{fmt(f.lastHour)}/h</span>
                         </span>
@@ -119,11 +120,11 @@ export default function RankingClient() {
               <h2 id="rk-renown" className={`font-display font-bold tracking-[0.2em] text-ink ${T.heading}`}>
                 RENOWN
               </h2>
-              <p className={`mt-1 font-fell italic leading-snug text-ink/85 ${T.note}`}>
+              <p className={`mt-1 font-book italic leading-snug text-ink/85 ${T.note}`}>
                 A cell&apos;s points are shared among its holders, pro rata to their force there.
               </p>
               {data.players.length === 0 ? (
-                <p className={`mt-3 font-fell italic text-ink/85 ${T.note}`}>No deed has been sung yet this season. The first hour will tell.</p>
+                <p className={`mt-3 font-book italic text-ink/85 ${T.note}`}>No deed has been sung yet this season. The first hour will tell.</p>
               ) : (
                 <ol className="mt-2">
                   {data.players.map((p) => (
@@ -292,15 +293,15 @@ function PlayerRow({ p, mine }: { p: RankingResponse["players"][number]; mine: b
         mine ? "bg-[#c9a24b]/30" : ""
       }`}
     >
-      <span className={`shrink-0 text-center font-mono text-ink/85 ${T.rankBox} ${T.row}`}>{p.rank > 0 ? p.rank : "—"}</span>
+      <span className={`shrink-0 text-center font-book text-ink/85 ${T.rankBox} ${T.row}`}>{p.rank > 0 ? p.rank : "—"}</span>
       <span className={`flex shrink-0 justify-center ${T.crestBox}`}>
         {fac && <img src={fac.crest} alt={fac.name} title={fac.name} className={`${T.crestSmall} w-auto`} />}
       </span>
-      <span className={`min-w-0 flex-1 truncate font-mono text-ink ${T.row}`} title={p.wallet}>
+      <span className={`min-w-0 flex-1 truncate font-book text-ink ${T.row}`} title={p.wallet}>
         {short(p.wallet)}
-        {mine && <span className="ml-1.5 font-sans text-[12px] uppercase tracking-wider text-[#5c3f0c]">you</span>}
+        {mine && <span className="ml-1.5 font-book text-[12px] uppercase tracking-wider text-[#5c3f0c]">you</span>}
       </span>
-      <span className={`shrink-0 text-right font-mono font-semibold text-ink ${T.row}`}>{fmtRenown(p.renown)}</span>
+      <span className={`shrink-0 text-right font-book font-semibold text-ink ${T.row}`}>{fmtRenown(p.renown)}</span>
     </li>
   );
 }
@@ -339,7 +340,7 @@ function HangingBanners({ data, myFaction }: { data: RankingResponse; myFaction:
               </Link>
               <div className={`mt-2 text-center ${mine ? "text-gold" : "text-parchment/90"}`}>
                 <div className="font-display text-[11px] tracking-[0.06em] sm:text-sm">{fac.name}</div>
-                <div className="font-mono text-sm sm:text-lg">{fmt(f.points)} pts</div>
+                <div className="font-book text-sm sm:text-lg">{fmt(f.points)} pts</div>
               </div>
             </li>
           );

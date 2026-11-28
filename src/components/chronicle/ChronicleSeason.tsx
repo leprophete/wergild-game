@@ -47,7 +47,7 @@ export function ChronicleSeason({ s, initial = null }: { s: ArchiveSummary; init
         <SealedScroll color={win?.color ?? null} crest={win?.crest ?? null} className="drop-shadow-[0_10px_18px_rgba(0,0,0,0.6)]" />
         <div className="mt-1 text-center">
           <div className="font-display text-sm tracking-[0.2em] text-gold">SEASON {roman(s.number)}</div>
-          <div className="font-fell text-xl italic text-parchment/90">{s.name}</div>
+          <div className="font-book text-xl italic text-parchment/90">{s.name}</div>
           <div className="text-xs text-parchment/55">
             {day(s.startsAt)} – {day(s.endsAt)} · {win ? `${win.name}, ${n(s.scores[win.id] ?? 0)} pts` : "no winner"}
           </div>
@@ -64,9 +64,9 @@ export function ChronicleSeason({ s, initial = null }: { s: ArchiveSummary; init
           {open && (
             <div className="mt-4 rounded-[3px] bg-[#c69d63] bg-[linear-gradient(rgba(222,192,140,0.45),rgba(222,192,140,0.45)),url(/ornaments/web/grimoire_paper.webp)] bg-[length:100%_100%] px-6 py-8 text-ink shadow-[inset_0_0_40px_rgba(36,19,10,0.55),0_10px_24px_rgba(0,0,0,0.5)] sm:px-10">
               {failed ? (
-                <p className="font-fell text-lg italic">The scribe could not find this page. Try again in a moment.</p>
+                <p className="font-book text-lg italic">The scribe could not find this page. Try again in a moment.</p>
               ) : !page ? (
-                <p className="font-fell text-lg italic">The scroll unrolls…</p>
+                <p className="font-book text-lg italic">The scroll unrolls…</p>
               ) : (
                 <ChroniclePage page={page} />
               )}
@@ -100,7 +100,7 @@ function ChroniclePage({ page }: { page: ArchivePage }) {
     <div className="space-y-7">
       <header className="text-center">
         <h3 className="font-display text-2xl tracking-[0.14em]">Season {roman(page.number)}</h3>
-        <p className="font-fell text-xl italic">{page.name}</p>
+        <p className="font-book text-xl italic">{page.name}</p>
         {win && (
           <p className="mt-2 flex flex-col items-center gap-1 font-display text-lg sm:flex-row sm:justify-center sm:gap-2">
             <img src={win.crest} alt="" className="h-9 w-auto" />
@@ -140,7 +140,7 @@ function ChroniclePage({ page }: { page: ArchivePage }) {
                     <Link href={`/banner/${f.id}`} className="hover:underline">
                       {f.name}
                     </Link>
-                    <span className="font-mono">{n(pts)}</span>
+                    <span className="font-book">{n(pts)}</span>
                   </span>
                   <span className="mt-0.5 block h-1.5 rounded-full bg-ink/15">
                     <span className="block h-full rounded-full" style={{ width: `${(pts / max) * 100}%`, background: f.color }} />
@@ -154,17 +154,17 @@ function ChroniclePage({ page }: { page: ArchivePage }) {
         <section aria-label="Top 10 Renown">
           <h4 className="font-display text-sm font-bold tracking-[0.2em]">THE TEN MOST RENOWNED</h4>
           {page.top.length === 0 ? (
-            <p className="mt-2 font-fell italic">Nobody earned Renown this season.</p>
+            <p className="mt-2 font-book italic">Nobody earned Renown this season.</p>
           ) : (
             <ol className="mt-2">
               {page.top.map((p) => (
                 <li key={p.wallet} className="flex items-center gap-2.5 border-b border-ink/25 py-1">
                   <span className="w-5 text-right font-display text-sm">{p.rank}</span>
                   {p.faction ? <img src={FACTION_BY_ID[p.faction].crest} alt={FACTION_BY_ID[p.faction].name} className="h-5 w-auto" /> : <span className="w-4" />}
-                  <span className="flex-1 font-mono text-sm" title={p.wallet}>
+                  <span className="flex-1 font-book text-sm" title={p.wallet}>
                     {short(p.wallet)}
                   </span>
-                  <span className="font-mono text-sm font-semibold">{p.renown.toLocaleString("en-US", { maximumFractionDigits: p.renown < 100 ? 2 : 0 })}</span>
+                  <span className="font-book text-sm font-semibold">{p.renown.toLocaleString("en-US", { maximumFractionDigits: p.renown < 100 ? 2 : 0 })}</span>
                 </li>
               ))}
             </ol>
@@ -234,7 +234,7 @@ function ChroniclePage({ page }: { page: ArchivePage }) {
 
 function Moment({ title, children }: { title: string; children: React.ReactNode }) {
   return (
-    <div className="rounded-[3px] border border-ink/35 bg-[#efe3c6]/35 p-3 font-fell text-[15px] leading-snug">
+    <div className="rounded-[3px] border border-ink/35 bg-[#efe3c6]/35 p-3 font-book text-[15px] leading-snug">
       <div className="mb-1 font-display text-xs font-bold tracking-[0.15em]">{title.toUpperCase()}</div>
       {children}
     </div>

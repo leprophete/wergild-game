@@ -1,6 +1,7 @@
 "use client";
 
 import { roman } from "@/lib/roman";
+import type { ShownSeason } from "@/lib/season";
 import Link from "next/link";
 import { FACTIONS, type FactionId } from "@/lib/factions";
 import { ConnectButton } from "@/components/wallet/ConnectButton";
@@ -31,15 +32,7 @@ function formatRemaining(ms: number) {
 }
 
 
-export function TopBar({
-  seasonNumber,
-  seasonName,
-  endsAt,
-}: {
-  seasonNumber: number;
-  seasonName: string;
-  endsAt: number;
-}) {
+export function TopBar({ season }: { season: ShownSeason }) {
   return (
     <header className="relative z-30 flex h-12 shrink-0 items-center border-b border-gold/25 bg-charcoal/70">
       <div className="flex h-12 min-w-0 flex-1 items-center gap-3 px-3 max-md:pr-36 md:pr-48 md:pl-6">
@@ -54,12 +47,18 @@ export function TopBar({
         {/* the season, never cut: its name on md+ only (phones keep it on the map's cartouche) */}
         <div className="min-w-0 leading-tight">
           <div className="whitespace-nowrap font-display text-[11px] tracking-[0.2em] text-parchment/90 md:text-xs">
-            SEASON {roman(seasonNumber)}
-            <span className="hidden md:inline"> · {seasonName.toUpperCase()}</span>
+            SEASON {roman(season.number)}
+            <span className="hidden md:inline"> · {season.name.toUpperCase()}</span>
           </div>
-          <div className="whitespace-nowrap font-mono text-[11px] text-parchment/60 md:text-xs" suppressHydrationWarning>
-            <span className="hidden sm:inline">The Knell in </span>
-            <Countdown endsAt={endsAt} />
+          <div className="whitespace-nowrap font-book text-[11px] text-parchment/60 md:text-xs" suppressHydrationWarning>
+            {season.open ? (
+              <>
+                <span className="hidden sm:inline">The Knell in </span>
+                <Countdown endsAt={season.endsAt} />
+              </>
+            ) : (
+              <span className="italic">The war opens soon</span>
+            )}
           </div>
         </div>
       </div>
@@ -90,9 +89,10 @@ export function Crown({ className = "h-3 w-6 md:h-[14px] md:w-7" }: { className?
 const SWAY_PERIOD = [5.2, 4.4, 5.8, 4.8, 6];
 
 /**
- * The banner bar (176 px), its own row under the header: the five banners ranked by season score
- * (highest on the left), the crown and a soft golden glow over the first. Under each, its name
- * and its points on two lines. The player's own Banner glows in its colour (--faction-accent).
+ * The banner bar (116 px), its own row under the header, and the season's ranking: the five
+ * banners ranked by season score (highest on the left), each under its rank (I to V), the crown
+ * and a soft golden glow over the first. Under each, its name, then "pts · +x/h" (last hour's
+ * gain). Phones: a row that scrolls sideways. The player's own Banner glows in its colour (--faction-accent).
  * They sway gently (±1.5° around the top, 4–6 s each, on the page's slow clock), and when the
  * ranking changes they slide to their new places (600 ms).
  */
@@ -101,8 +101,11 @@ export function MiniBanners({
   myFaction,
   onPick,
   gains,
+  lastHour,
 }: {
   scores: Record<FactionId, number>;
+  /** points scored at the last full hour, per Banner */
+  lastHour?: Partial<Record<FactionId, number>>;
   myFaction: FactionId | null;
   onPick?: (f: FactionId) => void;
   /** the last hourly score: "+N" in ink rises over each Banner that scored */
@@ -165,13 +168,14 @@ export function MiniBanners({
   }, []);
 
   return (
-    <div ref={railRef} className="relative mx-auto flex h-full w-fit items-start justify-center gap-1 px-2 pt-2 md:gap-5 md:pt-1">
+    <div ref={railRef} className="relative mx-auto flex h-full w-fit items-start justify-center gap-1 px-2 pt-1 md:gap-6">
       {/* the rod the banners hang from */}
-      <div className="absolute -inset-x-6 top-[10px] h-[3px] rounded-full bg-gradient-to-r from-transparent via-gold/70 to-transparent md:top-[14px]" />
+      <div className="absolute -inset-x-6 top-[17px] h-[2px] rounded-full bg-gradient-to-r from-transparent via-gold/70 to-transparent" />
       {ranked.map((f, i) => {
         const mine = f.id === myFaction;
         const first = i === 0 && leads;
         const pts = scores[f.id].toLocaleString("en-US");
+        const gain = (lastHour?.[f.id] ?? 0).toLocaleString("en-US");
         const k = FACTIONS.indexOf(f);
         return (
           <button
@@ -182,25 +186,28 @@ export function MiniBanners({
             }}
             data-banner={f.id}
             onClick={() => onPick?.(f.id)}
-            className="group relative flex w-[70px] flex-col items-center md:w-[148px]"
-            aria-label={`Rank ${i + 1}: ${f.name}, ${pts} points${mine ? " (your Banner)" : ""}`}
+            className="group relative flex w-[118px] shrink-0 flex-col items-center md:w-[140px]"
+            aria-label={`Rank ${i + 1}: ${f.name}, ${pts} points, +${gain} last hour${mine ? " (your Banner)" : ""}`}
           >
             {/* the leader: a soft golden glow under the crown (static: no cost) */}
             {first && (
               <div
                 aria-hidden
-                className="pointer-events-none absolute left-1/2 top-0 h-24 w-32 -translate-x-1/2 bg-[radial-gradient(closest-side,rgba(240,206,120,0.42),rgba(201,162,75,0.14)_55%,transparent)] md:h-32 md:w-40"
+                className="pointer-events-none absolute left-1/2 top-0 h-20 w-28 -translate-x-1/2 bg-[radial-gradient(closest-side,rgba(240,206,120,0.38),rgba(201,162,75,0.12)_55%,transparent)]"
               />
             )}
-            {/* the crown has its own room above the banner: never cut */}
-            <div className="relative z-10 flex h-3 items-end md:h-5">
-              {first ? <Crown className="h-3 w-6 md:h-[18px] md:w-9" /> : null}
+            {/* the rank, on the rod, and the leader's crown beside it: never cut */}
+            <div className="relative z-10 -mb-0.5 flex h-[14px] items-center gap-1">
+              <span className="rounded-[2px] bg-charcoal px-1 font-display text-[11px] font-semibold leading-none tracking-[0.08em] text-gold">
+                {roman(i + 1)}
+              </span>
+              {first ? <Crown className="h-[11px] w-[22px]" /> : null}
             </div>
             {gains?.by[f.id] ? (
               <span
                 key={gains.at}
                 aria-hidden
-                className="score-rise pointer-events-none absolute left-1/2 top-[38%] z-20 font-fell text-[20px] font-bold italic text-[#f0dfae]"
+                className="score-rise pointer-events-none absolute left-1/2 top-[30%] z-20 font-book text-[20px] font-bold italic text-[#f0dfae]"
               >
                 +{gains.by[f.id]!.toLocaleString("en-US")}
               </span>
@@ -214,7 +221,7 @@ export function MiniBanners({
                 src={f.banner}
                 alt=""
                 draggable={false}
-                className={`h-[72px] w-auto md:h-[110px] ${
+                className={`h-[62px] w-auto md:h-[70px] ${
                   mine
                     ? "[filter:drop-shadow(0_0_5px_var(--faction-accent))_drop-shadow(0_0_12px_var(--faction-accent))]"
                     : "drop-shadow-[0_4px_6px_rgba(0,0,0,0.6)]"
@@ -222,11 +229,13 @@ export function MiniBanners({
               />
             </div>
             {/* name and points: two lines, centred, never covered */}
-            <div className={`mt-1 text-center leading-tight md:mt-0.5 ${mine ? "text-(--faction-accent-text)" : "text-parchment/85"}`}>
-              <span className="block font-display text-[8.5px] leading-[10px] tracking-[0.02em] md:whitespace-nowrap md:text-[12px] md:leading-[15px] md:tracking-[0.06em]">
+            <div className={`mt-0.5 text-center leading-tight ${mine ? "text-(--faction-accent-text)" : "text-parchment/90"}`}>
+              <span className="block whitespace-nowrap font-display text-[10px] leading-[13px] tracking-[0.04em] md:text-[12px] md:leading-[14px] md:tracking-[0.06em]">
                 {f.name}
               </span>
-              <span className="block whitespace-nowrap font-mono text-[10px] text-parchment/70 md:text-[11.5px] md:leading-[14px]">{pts} pts</span>
+              <span className="block whitespace-nowrap font-book text-[13px] leading-[15px] text-parchment/75 md:text-[14px]">
+                {pts} pts <span className="text-parchment/50">· +{gain}/h</span>
+              </span>
             </div>
           </button>
         );

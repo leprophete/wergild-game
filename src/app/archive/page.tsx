@@ -105,10 +105,10 @@ export default async function ArchivePage() {
             <SealedScroll className="opacity-95 drop-shadow-[0_10px_18px_rgba(0,0,0,0.6)]" />
             <div className="mt-2 text-center">
               <h2 className="font-display text-lg tracking-[0.16em] text-gold">
-                SEASON {roman(current.number)} — <span className="font-fell italic tracking-normal">still being written</span>
+                SEASON {roman(current.number)} — <span className="font-book italic tracking-normal">still being written</span>
               </h2>
-              <p className="font-fell text-lg italic text-parchment/80">{current.name}</p>
-              <p className="mt-2 font-mono text-sm text-parchment/75" suppressHydrationWarning>
+              <p className="font-book text-lg italic text-parchment/80">{current.name}</p>
+              <p className="mt-2 font-book text-sm text-parchment/75" suppressHydrationWarning>
                 <span className="font-display text-xs tracking-[0.25em] text-gold/80">THE KNELL IN </span>
                 <span className="text-lg text-parchment">
                   <Countdown endsAt={current.endsAt} />
@@ -117,7 +117,7 @@ export default async function ArchivePage() {
               {current.leader ? (
                 <p className="mt-2 inline-flex items-center gap-2 text-parchment/85">
                   <img src={FACTION_BY_ID[current.leader].crest} alt="" className="h-7 w-auto" />
-                  {FACTION_BY_ID[current.leader].name} lead with <span className="font-mono">{n(current.leaderPoints)}</span> points
+                  {FACTION_BY_ID[current.leader].name} lead with <span className="font-book">{n(current.leaderPoints)}</span> points
                 </p>
               ) : (
                 <p className="mt-2 text-parchment/70">No Banner has scored yet.</p>
@@ -134,9 +134,9 @@ export default async function ArchivePage() {
         {/* the sealed seasons */}
         <section aria-label="Sealed seasons" className="mt-12 space-y-12">
           {failed ? (
-            <p className="text-center font-fell italic text-parchment/60">The Chronicles could not be opened. Try again in a moment.</p>
+            <p className="text-center font-book italic text-parchment/60">The Chronicles could not be opened. Try again in a moment.</p>
           ) : seasons.length === 0 ? (
-            <p className="text-center font-fell text-lg italic text-parchment/60">No season has been sealed yet. The first knell will fill this shelf.</p>
+            <p className="text-center font-book text-lg italic text-parchment/60">No season has been sealed yet. The first knell will fill this shelf.</p>
           ) : (
             seasons.map((s) => <ChronicleSeason key={s.number} s={s} />)
           )}
@@ -170,25 +170,25 @@ export default async function ArchivePage() {
               <div className="text-[11px] font-medium uppercase tracking-wider text-parchment/50">Greatest season</div>
               {highest ? (
                 <div className="mt-1 text-parchment/90">
-                  {FACTION_BY_ID[highest.s.winner!].name} · <span className="font-mono">{n(highest.pts)}</span> pts
+                  {FACTION_BY_ID[highest.s.winner!].name} · <span className="font-book">{n(highest.pts)}</span> pts
                   <div className="text-xs text-parchment/50">Season {roman(highest.s.number)}</div>
                 </div>
               ) : (
-                <div className="mt-1 font-fell italic text-parchment/55">Not yet won.</div>
+                <div className="mt-1 font-book italic text-parchment/55">Not yet won.</div>
               )}
             </div>
             <div className="rounded-md border border-gold/25 bg-white/[0.03] px-4 py-3">
               <div className="text-[11px] font-medium uppercase tracking-wider text-parchment/50">Most renowned</div>
               {renowned ? (
                 <div className="mt-1 text-parchment/90">
-                  <span className="font-mono">{short(renowned.c.wallet)}</span> · <span className="font-mono">{n(renowned.c.renown)}</span> Renown
+                  <span className="font-book">{short(renowned.c.wallet)}</span> · <span className="font-book">{n(renowned.c.renown)}</span> Renown
                   <div className="text-xs text-parchment/50">
                     Season {roman(renowned.s.number)}
                     {renowned.c.faction ? ` · ${FACTION_BY_ID[renowned.c.faction].name}` : ""}
                   </div>
                 </div>
               ) : (
-                <div className="mt-1 font-fell italic text-parchment/55">Not yet sung.</div>
+                <div className="mt-1 font-book italic text-parchment/55">Not yet sung.</div>
               )}
             </div>
           </div>
@@ -203,7 +203,7 @@ export default async function ArchivePage() {
                 YOUR CHRONICLE
               </h2>
               {mine.length === 0 ? (
-                <p className="mt-3 text-center font-fell italic text-parchment/60">Your name is not in the Chronicles yet. Swear to a Banner and take a field.</p>
+                <p className="mt-3 text-center font-book italic text-parchment/60">Your name is not in the Chronicles yet. Swear to a Banner and take a field.</p>
               ) : (
                 <ol className="mt-3">
                   {mine.map((l) => {
@@ -216,7 +216,7 @@ export default async function ArchivePage() {
                           {f?.name ?? "No Banner"}
                           {l.current && <span className="ml-2 text-xs text-parchment/50">(still being written)</span>}
                         </span>
-                        <span className="text-right font-mono text-sm text-parchment">
+                        <span className="text-right font-book text-sm text-parchment">
                           {l.rank ? `#${l.rank}` : "—"}
                           <span className="block text-[11px] text-parchment/55">{n(l.renown)} Renown</span>
                         </span>

@@ -1,5 +1,5 @@
 import "server-only";
-import { TOKENS_PER_SOLDIER, TOKEN_DECIMALS, VETERAN_MAX_DAYS } from "@config/game";
+import { DIMINISHING_COEF, DIMINISHING_THRESHOLD, TOKENS_PER_SOLDIER, TOKEN_DECIMALS, VETERAN_MAX_DAYS } from "@config/game";
 import { getAdminSupabase } from "@/lib/supabase/admin";
 import { fetchTokenBalance } from "./balance";
 
@@ -25,6 +25,8 @@ export async function syncWallet(wallet: string): Promise<SyncResult | null> {
     p_balance: balance.toString(),
     p_units_per_soldier: UNITS_PER_SOLDIER,
     p_veteran_days: VETERAN_MAX_DAYS,
+    p_dim_threshold: DIMINISHING_THRESHOLD,
+    p_dim_coef: DIMINISHING_COEF,
   });
   if (error) throw error;
   const row = Array.isArray(data) ? data[0] : data;

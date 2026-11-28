@@ -1,51 +1,17 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { isMuted } from "@/lib/audio/music";
 
 /**
- * Optional sounds (SPEC "Son"): quill scratch on deploy, drum roll on conquest, hunting horn
- * when an event begins, the knell at the end of a season, and one bell stroke at each hourly score. OFF by default, remembered per
- * browser. Synthesised with Web Audio: no file to download, nothing plays until the player
- * has switched sound on (which is also the user gesture browsers require).
+ * The map's sound cues (SPEC "Son"): drum roll on conquest, hunting horn
+ * when an event begins, the knell at the end of a season, and one bell stroke at each hourly score.
+ * One switch for all the site's sound: the corner toggle (SoundToggle, src/lib/audio/music.ts):
+ * the cues play whenever the music is not muted. Synthesised with Web Audio: no file to download;
+ * browsers only let it sound after the visitor's first click.
  */
-export type Cue = "quill" | "drum" | "horn" | "knell" | "bell";
+export type Cue = "drum" | "horn" | "knell" | "bell";
 
-const KEY = "wg_sound";
 let ctx: AudioContext | null = null;
-const listeners = new Set<(on: boolean) => void>();
-
-export function soundOn(): boolean {
-  try {
-    return localStorage.getItem(KEY) === "on";
-  } catch {
-    return false;
-  }
-}
-
-export function setSoundOn(on: boolean) {
-  try {
-    localStorage.setItem(KEY, on ? "on" : "off");
-  } catch {
-    /* private mode */
-  }
-  if (on) {
-    audio();
-    play("quill");
-  }
-  for (const l of listeners) l(on);
-}
-
-export function useSoundSetting(): [boolean, (on: boolean) => void] {
-  const [on, setOn] = useState(false);
-  useEffect(() => {
-    setOn(soundOn());
-    listeners.add(setOn);
-    return () => {
-      listeners.delete(setOn);
-    };
-  }, []);
-  return [on, setSoundOn];
-}
 
 function audio(): AudioContext | null {
   if (typeof window === "undefined") return null;
@@ -72,26 +38,6 @@ function master(a: AudioContext, volume: number) {
   g.gain.value = volume;
   g.connect(a.destination);
   return g;
-}
-
-/** A quill scratching parchment: three short bursts of filtered noise. */
-function quill(a: AudioContext, t: number) {
-  const out = master(a, 0.22);
-  for (let i = 0; i < 3; i++) {
-    const s = noise(a, 0.12);
-    const bp = a.createBiquadFilter();
-    bp.type = "bandpass";
-    bp.frequency.value = 3200 + i * 700;
-    bp.Q.value = 1.8;
-    const g = a.createGain();
-    const t0 = t + i * 0.11;
-    g.gain.setValueAtTime(0, t0);
-    g.gain.linearRampToValueAtTime(1, t0 + 0.015);
-    g.gain.exponentialRampToValueAtTime(0.001, t0 + 0.09 + i * 0.01);
-    s.connect(bp).connect(g).connect(out);
-    s.start(t0);
-    s.stop(t0 + 0.13);
-  }
 }
 
 /** A short war-drum roll ending on a heavy stroke. */
@@ -209,14 +155,16 @@ function bell(a: AudioContext, t: number) {
 
 const lastPlayed: Partial<Record<Cue, number>> = {};
 
-/** Plays a cue if sound is on (and not the same cue within the last second). */
+/** Plays a cue unless the site is muted (and not the same cue within the last second). */
 export function play(cue: Cue) {
-  if (!soundOn()) return;
+  if (isMuted()) return;
+  // before the visitor's first click the browser would refuse the sound anyway: don't try
+  if (typeof navigator !== "undefined" && navigator.userActivation && !navigator.userActivation.hasBeenActive) return;
   const a = audio();
   if (!a) return;
   const now = performance.now();
   if (now - (lastPlayed[cue] ?? 0) < 1000) return;
   lastPlayed[cue] = now;
   const t = a.currentTime + 0.02;
-  ({ quill, drum, horn, knell, bell })[cue](a, t);
+  ({ drum, horn, knell, bell })[cue](a, t);
 }

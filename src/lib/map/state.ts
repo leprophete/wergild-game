@@ -1,4 +1,5 @@
-import { CONTESTED_GAP_PCT, VETERAN_MAX_DAYS } from "@config/game";
+import { CONTESTED_GAP_PCT } from "@config/game";
+import { forceOf, rawForceOf, veteranMultiplier } from "@/lib/game/rules";
 import { FACTION_IDS, type FactionId } from "@/lib/factions";
 
 /** Dynamic, per-season state of a cell (what the server will send in step 2). */
@@ -38,10 +39,12 @@ export interface FeedEntry {
   text: string;
 }
 
-export const playerForce = (p: Pick<PlayerState, "soldiers" | "ageDays">) =>
-  Math.floor(p.soldiers * (1 + Math.min(p.ageDays, VETERAN_MAX_DAYS) / VETERAN_MAX_DAYS));
+/** Effective force (rule 2, diminishing above the threshold): what counts everywhere. */
+export const playerForce = (p: Pick<PlayerState, "soldiers" | "ageDays">) => forceOf(p.soldiers, p.ageDays);
+/** Raw force, before the diminishing rule (only to tell the player it applies). */
+export const playerRawForce = (p: Pick<PlayerState, "soldiers" | "ageDays">) => rawForceOf(p.soldiers, p.ageDays);
 
-export const veteranMultiplier = (ageDays: number) => 1 + Math.min(ageDays, VETERAN_MAX_DAYS) / VETERAN_MAX_DAYS;
+export { veteranMultiplier };
 
 export const totalForce = (c: CellState) => FACTION_IDS.reduce((s, f) => s + (c.forces[f] ?? 0), 0);
 

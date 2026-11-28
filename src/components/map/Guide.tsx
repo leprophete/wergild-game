@@ -114,7 +114,7 @@ export function GuideCard({
         )}
         {step === "deploy" && (
           <>
-            {cell !== null && <span className="font-mono text-gold">{cellLabel(cell)}</span>}: choose how many soldiers
+            {cell !== null && <span className="font-book text-gold">{cellLabel(cell)}</span>}: choose how many soldiers
             to send, then press <span className="font-semibold text-gold">Deploy</span>.
           </>
         )}

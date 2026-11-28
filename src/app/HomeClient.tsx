@@ -1,104 +1,123 @@
 "use client";
 
+import { shownSeason } from "@/lib/season";
 import Link from "next/link";
-import { useMemo, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { BUY_URL, TOKENS_PER_SOLDIER } from "@config/game";
 import { FACTIONS } from "@/lib/factions";
-import { payloadToCells, type MapPayload } from "@/lib/map/remote";
+import type { MapPayload } from "@/lib/map/remote";
 import { useLiveMap } from "@/lib/map/useLiveMap";
 import { roman } from "@/lib/roman";
 import { supabaseConfigured } from "@/lib/supabase/client";
-import MapCanvas from "@/components/map/MapCanvas";
 import { Countdown } from "@/components/map/TopBar";
 import { Conquer, RaiseArmy } from "@/components/Engravings";
 import { Divider } from "@/components/Ornaments";
+import { duckMusic, unduckMusic } from "@/lib/audio/music";
 
 /* eslint-disable @next/next/no-img-element */
 
-const corner = "pointer-events-none absolute w-[18%] max-w-[86px] opacity-90";
-
-/** The closed grimoire "$WERGILD — Season N". A click opens it on the live map. */
+/**
+ * The grimoire "$WERGILD — Season N": an old calf binding seen three-quarters, blind-tooled frames
+ * (scripts/gen-cover.mjs), a spine with raised bands, the page block on top. Real CSS 3D, no WebGL.
+ * A click opens it straight onto the war: the map page (the page turns).
+ */
 function Grimoire({ payload }: { payload: MapPayload | null }) {
-  const [open, setOpen] = useState(false);
-  const seasonNumber = payload?.season.number ?? null;
-  const seasonName = payload?.season.name ?? null;
-  const cells = useMemo(() => (payload ? payloadToCells(payload) : []), [payload]);
+  const season = payload ? shownSeason(payload.season) : null;
+  const seasonNumber = season?.number ?? null;
+  const seasonName = season?.name ?? null;
 
   return (
-    <div className="mx-auto w-full max-w-4xl [perspective:2200px]">
-      <div className="relative">
-        {/* the page under the cover: the live map */}
-        <div className="relative overflow-hidden rounded-r-md rounded-l-sm border border-[#5a4022] bg-[#e6d8b8] p-2 shadow-[0_18px_40px_rgba(0,0,0,0.65)] sm:p-3">
-          <div className="relative overflow-hidden rounded-[2px]" style={{ aspectRatio: "48 / 30" }}>
-            {open && payload ? (
-              <MapCanvas
-                preview
-                cells={cells}
-                myFaction={null}
-                selectedId={null}
-                filter="all"
-                events={payload.events}
-                seasonTitle={payload.season.name}
-                seasonSub={`Season ${roman(payload.season.number)} of $WERGILD · the war of the five Banners`}
-                onSelect={() => {}}
-              />
-            ) : (
-              <img src="/map/world@1x.webp" alt="" className="h-full w-full object-cover opacity-90" />
-            )}
-            {open && (
-              <Link
-                href="/map"
-                className="absolute bottom-3 right-3 z-10 rounded-md bg-charcoal/85 px-3 py-1.5 text-xs font-semibold text-gold ring-1 ring-gold/50 hover:bg-charcoal"
-              >
-                Enter the war →
-              </Link>
-            )}
-          </div>
-        </div>
-
-        {/* the leather cover, hinged on the left */}
-        <button
-          type="button"
-          onClick={() => setOpen(true)}
-          aria-label="Open the grimoire on the live map"
-          aria-expanded={open}
-          disabled={open}
-          className={`grimoire-cover absolute inset-0 origin-left rounded-r-md rounded-l-sm text-left [transform-style:preserve-3d] ${open ? "is-open" : ""}`}
-        >
-          <span className="absolute inset-0 flex flex-col items-center justify-center overflow-hidden rounded-r-md rounded-l-sm border border-[#1a0f08] bg-[radial-gradient(ellipse_at_40%_35%,#4a2e1c_0%,#2d1a10_55%,#170d07_100%)] px-6 text-center shadow-[inset_0_0_60px_rgba(0,0,0,0.75),0_18px_40px_rgba(0,0,0,0.7)] [backface-visibility:hidden]">
-            {/* leather grain and the spine */}
-            <span className="absolute inset-0 opacity-[0.18] [background:repeating-radial-gradient(circle_at_30%_40%,transparent_0,transparent_2px,rgba(0,0,0,0.5)_3px,transparent_4px)]" />
-            <span className="absolute inset-y-0 left-0 w-[5%] bg-gradient-to-r from-black/60 via-[#3a2416]/40 to-transparent" />
-            {/* gilded double rule and corners */}
-            <span className="absolute inset-[4%] rounded-sm border border-gold/60" />
-            <span className="absolute inset-[5.3%] rounded-sm border border-gold/30" />
-            <img src="/ornaments/corner_top_left.png" alt="" className={`${corner} left-[3%] top-[3%]`} />
-            <img src="/ornaments/corner_top_right.png" alt="" className={`${corner} right-[3%] top-[3%]`} />
-            <img src="/ornaments/corner_bottom_left.png" alt="" className={`${corner} bottom-[3%] left-[3%]`} />
-            <img src="/ornaments/corner_bottom_right.png" alt="" className={`${corner} bottom-[3%] right-[3%]`} />
-
-            <span className="relative font-display text-[clamp(30px,8vw,72px)] font-bold tracking-[0.14em] text-gold [text-shadow:0_2px_0_#1a0f08,0_-1px_0_rgba(255,230,160,0.35),0_0_18px_rgba(201,162,75,0.35)]">
-              $WERGILD
-            </span>
-            <img src="/ornaments/divider_wings.png" alt="" className="relative my-1 w-[34%] max-w-[220px] opacity-80 sm:my-2" />
-            <span className="relative font-display text-[clamp(11px,2.2vw,18px)] tracking-[0.3em] text-gold/90">
-              {seasonNumber === null ? "THE WAR OF THE FIVE BANNERS" : `SEASON ${roman(seasonNumber)}`}
-            </span>
-            {seasonName && (
-              <span className="relative mt-1 font-fell text-[clamp(13px,2.4vw,20px)] italic text-parchment/70">{seasonName}</span>
-            )}
-            <span className="relative mt-3 font-fell text-[clamp(12px,2vw,16px)] italic text-parchment/55 sm:mt-5">
-              “Every token has a price in blood.”
-            </span>
-            <span className="grimoire-hint relative mt-3 rounded-full border border-gold/40 px-3 py-1 font-sans text-[11px] font-medium uppercase tracking-[0.2em] text-gold/80 sm:mt-6">
-              Open the grimoire
+    <div className="flex flex-col items-center">
+      <Link href="/map" aria-label="Open the grimoire: enter the war" className="grimoire group relative block">
+        {/* its shadow on the table */}
+        <span aria-hidden className="grimoire-shadow" />
+        <span className="grimoire-3d">
+          <span aria-hidden className="grimoire-face grimoire-back" />
+          <span aria-hidden className="grimoire-face grimoire-top" />
+          <span aria-hidden className="grimoire-face grimoire-bottom" />
+          <span aria-hidden className="grimoire-face grimoire-edge" />
+          <span aria-hidden className="grimoire-face grimoire-spine">
+            <span className="grimoire-label">$WERGILD</span>
+          </span>
+          {/* the front board; the title gilt-stamped in the centre panel */}
+          <span className="grimoire-face grimoire-front">
+            <span className="grimoire-panel">
+              <span className="grimoire-gilt font-display text-[calc(var(--bw)*0.064)] font-bold tracking-[0.06em]">$WERGILD</span>
+              <svg viewBox="0 0 120 14" aria-hidden className="mt-[4%] w-[78%] text-[#c9a24b]/80" fill="none" stroke="currentColor" strokeWidth="1.1">
+                <path d="M4 7h40M76 7h40M50 7c3-5 17-5 20 0c-3 5-17 5-20 0z" />
+                <circle cx="60" cy="7" r="1.8" fill="currentColor" />
+              </svg>
+              <span className="grimoire-gilt mt-[5%] font-display text-[calc(var(--bw)*0.024)] tracking-[0.2em]">
+                {seasonNumber === null ? "THE FIVE BANNERS" : `SEASON ${roman(seasonNumber)}`}
+              </span>
+              {seasonName && (
+                <span className="mt-[3%] font-book text-[calc(var(--bw)*0.03)] italic leading-tight text-[#e2c486]/75">{seasonName}</span>
+              )}
             </span>
           </span>
-          {/* inside of the cover (seen while it swings) */}
-          <span className="absolute inset-0 rounded-l-md rounded-r-sm bg-[linear-gradient(135deg,#5b3a2a,#3b2418)] [backface-visibility:hidden] [transform:rotateY(180deg)]" />
-        </button>
-      </div>
+        </span>
+      </Link>
+      <p className="mt-14 font-book text-[clamp(14px,2vw,17px)] italic text-parchment/60">“Every token has a price in blood.”</p>
+      <span className="grimoire-hint mt-3 rounded-full border border-gold/40 px-3 py-1 font-book text-[11px] font-medium uppercase tracking-[0.2em] text-gold/80">
+        Open the grimoire
+      </span>
     </div>
+  );
+}
+
+/** "Watch the prologue": the film in a modal. Nothing is downloaded before the click. */
+function PrologueFilm() {
+  const dialog = useRef<HTMLDialogElement>(null);
+  const [open, setOpen] = useState(false);
+  useEffect(() => {
+    if (open) dialog.current?.showModal();
+  }, [open]);
+  return (
+    <>
+      <button
+        type="button"
+        onClick={() => setOpen(true)}
+        className="flex items-center gap-2 font-book text-[15px] italic text-parchment/75 underline decoration-gold/40 underline-offset-4 hover:text-parchment"
+      >
+        <svg viewBox="0 0 16 16" className="h-3.5 w-3.5 text-gold" fill="currentColor" aria-hidden>
+          <path d="M4 2.5v11l9-5.5z" />
+        </svg>
+        Watch the prologue
+      </button>
+      {open && (
+        <dialog
+          ref={dialog}
+          onClose={() => {
+            unduckMusic("film"); // the music comes back
+            setOpen(false);
+          }}
+          onClick={(e) => e.target === e.currentTarget && dialog.current?.close()}
+          aria-label="The prologue"
+          className="prologue-film m-auto w-[min(92vw,960px)] overflow-visible bg-transparent p-0"
+        >
+          <div className="relative rounded-md border border-gold/40 bg-black shadow-[0_20px_60px_rgba(0,0,0,0.7)]">
+            <video
+              src="/video/prologue.mp4"
+              poster="/video/prologue_poster.jpg"
+              controls
+              playsInline
+              preload="none"
+              autoPlay
+              onPlay={() => duckMusic("film")}
+              className="block aspect-video w-full rounded-md"
+            />
+            <button
+              type="button"
+              onClick={() => dialog.current?.close()}
+              aria-label="Close"
+              className="absolute -top-10 right-0 px-2 text-2xl leading-none text-parchment/80 hover:text-parchment"
+            >
+              ×
+            </button>
+          </div>
+        </dialog>
+      )}
+    </>
   );
 }
 
@@ -112,7 +131,7 @@ function Scroll({ n, title, children, art }: { n: number; title: string; childre
           <h3 className="font-display text-sm font-semibold tracking-[0.12em]">{title}</h3>
         </div>
         <div className="mt-2 h-20">{art}</div>
-        <p className="mt-2 font-fell text-[15px] leading-snug text-ink/90">{children}</p>
+        <p className="mt-2 font-book text-[15px] leading-snug text-ink/90">{children}</p>
       </div>
     </li>
   );
@@ -124,11 +143,15 @@ export default function HomeClient() {
 
   return (
     <div className="-mt-2">
+      {/* the hook: the whole game in one line, readable before any scroll */}
+      <h1 className="mx-auto mb-6 max-w-3xl text-balance text-center font-book text-[clamp(20px,3.4vw,30px)] leading-snug text-[#f3e6c8]">
+        Hold $WERGILD. Every {TOKENS_PER_SOLDIER.toLocaleString("en-US")} tokens is a soldier. Choose a Banner. Conquer the map.
+      </h1>
       <Grimoire payload={payload} />
 
       <div className="mt-8 flex flex-col items-center gap-5 text-center">
         {season && (
-          <p className="font-mono text-sm text-parchment/70" suppressHydrationWarning>
+          <p className="font-book text-sm text-parchment/70" suppressHydrationWarning>
             <span className="font-display text-xs tracking-[0.25em] text-gold/80">THE KNELL IN </span>
             <span className="text-lg text-parchment">
               <Countdown endsAt={season.endsAt} />
@@ -148,6 +171,7 @@ export default function HomeClient() {
             Buy $WERGILD ↗
           </a>
         </div>
+        <PrologueFilm />
       </div>
 
       <Divider className="mt-10" />

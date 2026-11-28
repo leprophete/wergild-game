@@ -65,6 +65,19 @@ interface Props {
   underlay?: { src: string; rect: WorldRect };
   /** The hourly score: a golden sheen sweeps these cells once (a new `at` replays it). */
   sheen?: { at: number; cells: number[] };
+  /**
+   * Framed view: where the frame (underlay.rect) stands on screen, in CSS px from the canvas's
+   * top-left, when the whole map is shown. Called on every resize, so the page can line things up
+   * with it (the side panel, the tabs and zoom seals inside the frame).
+   */
+  onFrameRect?: (r: FrameBox) => void;
+}
+
+export interface FrameBox {
+  left: number;
+  top: number;
+  right: number;
+  bottom: number;
 }
 
 /** The overlay is shown, and the view framed, from this width up (Tailwind md). */
@@ -121,7 +134,7 @@ const WASH_MS = 800;
 function readFonts(): Fonts {
   const s = getComputedStyle(document.documentElement);
   const v = (n: string, fb: string) => s.getPropertyValue(n).trim() || fb;
-  return { cinzel: v("--nf-cinzel", "serif"), fell: v("--nf-fell", "serif"), mono: v("--nf-mono", "monospace") };
+  return { cinzel: v("--nf-cinzel", "serif"), book: v("--nf-book", "serif") };
 }
 
 const reducedMotion = () => typeof window !== "undefined" && window.matchMedia("(prefers-reduced-motion: reduce)").matches;
@@ -190,7 +203,7 @@ export default function MapCanvas(props: Props) {
   const [ready, setReady] = useState(false);
   const pulseRef = useRef(0);
 
-  // --- the living layer (smoke, mist, glints, pennants, crow, score sheen) ---------
+  // --- the living layer (smoke, mist, glints, pennants, score sheen) ---------
   const ambientCanvasRef = useRef<HTMLCanvasElement>(null);
   const ambientRef = useRef<Ambient | null>(null);
   /** The ambient layer draws the (rippling) pennants: living, and no filter fog over the map. */
@@ -471,7 +484,11 @@ export default function MapCanvas(props: Props) {
     const mh = (e.y1 - e.y0) * s;
     const pad = 40;
     // screen position of the extent's top-left corner, centred when it fits, else kept in reach
-    const sx = mw <= w ? (w - mw) / 2 : Math.min(pad, Math.max(w - mw - pad, v.tx + e.x0 * s));
+    // when it fits: the frame itself centred (the rider spills out on the left), as far as the
+    // extent allows; else the extent centred
+    const fr = framedRef.current ? propsRef.current.underlay?.rect : undefined;
+    const centred = fr ? Math.min(w - mw, Math.max(0, (w - (fr.x1 - fr.x0) * s) / 2 - (fr.x0 - e.x0) * s)) : (w - mw) / 2;
+    const sx = mw <= w ? centred : Math.min(pad, Math.max(w - mw - pad, v.tx + e.x0 * s));
     const sy = mh <= h ? (h - mh) / 2 : Math.min(pad, Math.max(h - mh - pad, v.ty + e.y0 * s));
     return { s, tx: sx - e.x0 * s, ty: sy - e.y0 * s };
   };
@@ -510,8 +527,8 @@ export default function MapCanvas(props: Props) {
       fontsRef.current = fonts;
       await Promise.all([
         document.fonts.load(`600 22px ${fonts.cinzel}`),
-        document.fonts.load(`italic 15px ${fonts.fell}`),
-        document.fonts.load(`15px ${fonts.fell}`),
+        document.fonts.load(`italic 15px ${fonts.book}`),
+        document.fonts.load(`15px ${fonts.book}`),
       ]).catch(() => {});
       await Promise.all(
         FACTIONS.map(
@@ -786,6 +803,18 @@ export default function MapCanvas(props: Props) {
         fit();
         fittedRef.current = true;
       } else setView(viewRef.current);
+      // where the frame stands when the whole map is shown (the page lines things up with it)
+      const onRect = propsRef.current.onFrameRect;
+      if (onRect && framed && u && r.width > 0) {
+        const sFit = fitScale();
+        const v = clampView({ s: sFit, tx: 0, ty: 0 });
+        onRect({
+          left: Math.round(v.tx + u.rect.x0 * sFit),
+          top: Math.round(v.ty + u.rect.y0 * sFit),
+          right: Math.round(v.tx + u.rect.x1 * sFit),
+          bottom: Math.round(v.ty + u.rect.y1 * sFit),
+        });
+      }
     };
     const ro = new ResizeObserver(measure);
     ro.observe(wrap);
@@ -835,13 +864,13 @@ export default function MapCanvas(props: Props) {
       const c = propsRef.current.cells[id];
       tip.replaceChildren();
       const head = document.createElement("div");
-      head.className = "font-mono text-[11px] text-gold";
+      head.className = "font-book text-[11px] text-gold";
       head.textContent = cellLabel(id);
       tip.append(head);
       const ranked = c ? rankedForces(c) : [];
       if (!ranked.length) {
         const none = document.createElement("div");
-        none.className = "font-fell italic text-parchment/70";
+        none.className = "font-book italic text-parchment/70";
         none.textContent = "Unclaimed";
         tip.append(none);
       }
@@ -856,7 +885,7 @@ export default function MapCanvas(props: Props) {
         dot.style.background = FACTION_BY_ID[r.faction].color;
         name.append(dot, FACTION_BY_ID[r.faction].name);
         const val = document.createElement("span");
-        val.className = "font-mono text-parchment";
+        val.className = "font-book text-parchment";
         val.textContent = fmt(r.force);
         row.append(name, val);
         tip.append(row);
@@ -1006,7 +1035,7 @@ export default function MapCanvas(props: Props) {
         role="tooltip"
       />
       {!ready && (
-        <div className="absolute inset-0 grid place-items-center font-fell text-lg italic text-parchment/70">
+        <div className="absolute inset-0 grid place-items-center font-book text-lg italic text-parchment/70">
           Unrolling the map…
         </div>
       )}

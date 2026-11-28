@@ -10,6 +10,7 @@ export const NAV = [
   ["/ranking", "The Ranking"],
   ["/archive", "The Chronicles"],
   ["/rules", "The Rules"],
+  ["/tithe", "The Tithe"],
   ["/me", "My Shield"],
 ] as const;
 
