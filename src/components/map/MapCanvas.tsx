@@ -689,11 +689,13 @@ export default function MapCanvas(props: Props) {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
-  // the hourly score: the sheen (never with reduced motion)
+  // the hourly score: the sheen, once per score tick (keyed on `at`: the parent passes a new
+  // object on every render) and never with reduced motion
   useEffect(() => {
     if (!props.sheen || reducedMotion()) return;
     ambientRef.current?.sheenOver(props.sheen.cells);
-  }, [props.sheen]);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [props.sheen?.at]);
 
   // --- the capture: the whole map drawn into another canvas -------------------
   useEffect(() => {

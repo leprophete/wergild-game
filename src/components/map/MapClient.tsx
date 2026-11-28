@@ -7,6 +7,7 @@ import { FACTIONS, FACTION_BY_ID, type FactionId } from "@/lib/factions";
 import { STATIC_CELLS, cellLabel } from "@/lib/map/layout";
 import { generateFakeWorld } from "@/lib/map/fakeState";
 import { applyDeploy, applyWithdraw } from "@/lib/map/demoActions";
+import { warMove } from "@/lib/map/demoWar";
 import { payloadToCells } from "@/lib/map/remote";
 import { useLiveMap } from "@/lib/map/useLiveMap";
 import WarStrip from "./WarStrip";
@@ -77,6 +78,47 @@ function useWorld() {
       ],
       hours: [1, 2, 3, 4].map((k) => [hour - k * 3_600_000, FACTIONS.map((f) => Math.max(0, fake.lastHour[f.id] - k * 3))]),
     });
+  }, [demo]);
+
+  // /map?demo&war: bot Banners fight on the demo map (a move every ~2 s, an "hour" every 20 s)
+  useEffect(() => {
+    if (!demo || !new URLSearchParams(location.search).has("war")) return;
+    const fight = setInterval(() => {
+      setWorld((w) => {
+        if (!w) return w;
+        const m = warMove(w.cells);
+        if (!m) return w;
+        const at = Date.now();
+        const name = FACTION_BY_ID[m.faction].name;
+        const text = m.took
+          ? m.from
+            ? `${name} took ${cellLabel(m.cell)} from ${FACTION_BY_ID[m.from].name}`
+            : `${name} took ${cellLabel(m.cell)}`
+          : `${name} march on ${cellLabel(m.cell)}`;
+        if (m.took) play("drum");
+        return {
+          ...w,
+          cells: m.cells,
+          feed: [{ id: `w${at}`, at, text }, ...w.feed].slice(0, 20),
+          captures: m.took ? [{ at, faction: m.faction, cell: m.cell }, ...w.captures].slice(0, 20) : w.captures,
+          lastBattleAt: at,
+        };
+      });
+    }, 1800);
+    const hour = setInterval(() => {
+      setWorld((w) => {
+        if (!w) return w;
+        const gained = Object.fromEntries(FACTIONS.map((f) => [f.id, 0])) as Record<FactionId, number>;
+        for (const c of w.cells)
+          if (c.owner && !STATIC_CELLS[c.id].baseOf) gained[c.owner] += STATIC_CELLS[c.id].kind === "bonus" ? 3 : 1;
+        const scores = Object.fromEntries(FACTIONS.map((f) => [f.id, w.scores[f.id] + gained[f.id]])) as Record<FactionId, number>;
+        return { ...w, scores, lastHour: gained, hours: [[Date.now(), FACTIONS.map((f) => gained[f.id])], ...w.hours].slice(0, 12) as World["hours"] };
+      });
+    }, 20_000);
+    return () => {
+      clearInterval(fight);
+      clearInterval(hour);
+    };
   }, [demo]);
 
   useEffect(() => {
@@ -253,6 +295,24 @@ export default function MapClient() {
   const [frameBox, setFrameBox] = useState<FrameBox | null>(null);
   const phone = usePhone();
   const toggleFilter = (f: Exclude<MapFilter, "all">) => setFilter((cur) => (cur === f ? "all" : f));
+  // a filter is on: a click beside the map (not on it, its ribbons or the panel), or Esc, clears it
+  const mapBoxRef = useRef<HTMLElement>(null);
+  useEffect(() => {
+    if (filter === "all") return;
+    const onDown = (e: PointerEvent) => {
+      const t = e.target as Element | null;
+      if (!t?.isConnected || mapBoxRef.current?.contains(t)) return;
+      if (t.closest('[aria-label="Map filters"], aside, [role="dialog"]')) return;
+      setFilter("all");
+    };
+    const onKey = (e: KeyboardEvent) => e.key === "Escape" && setFilter("all");
+    document.addEventListener("pointerdown", onDown);
+    window.addEventListener("keydown", onKey);
+    return () => {
+      document.removeEventListener("pointerdown", onDown);
+      window.removeEventListener("keydown", onKey);
+    };
+  }, [filter]);
   // a cell was picked: the panel (it scrolls inside, beside the map) brings it into view
   const scrollRef = useRef<HTMLDivElement>(null);
   useEffect(() => {
@@ -517,6 +577,7 @@ export default function MapClient() {
               height never passes the window's (minus a margin), so the whole frame fits on screen
               once scrolled to; the rows above it may scroll away on short windows */}
           <main
+            ref={mapBoxRef}
             className={`relative min-w-0 max-md:overflow-hidden [--r:var(--r1)] min-[1200px]:[--r:var(--r2)] ${
               full ? "h-full w-full" : "h-[68dvh] w-full md:aspect-(--r) md:h-auto md:max-w-[calc((100dvh-28px)*var(--r))]"
             }`}
