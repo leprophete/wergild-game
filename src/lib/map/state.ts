@@ -21,6 +21,10 @@ export interface PlayerState {
   faction: FactionId;
   soldiers: number;
   ageDays: number;
+  /** whole $WERGILD tokens held (the Champion's rank); defaults to soldiers × TOKENS_PER_SOLDIER */
+  tokens?: number;
+  /** the largest holder of the Banner */
+  king?: boolean;
 }
 
 export type EventType = "tithe" | "plague" | "rush";

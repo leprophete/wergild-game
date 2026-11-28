@@ -7,14 +7,21 @@ export interface Faction {
   name: string;
   motto: string;
   homeland: string;
-  /** Map wash colour (SPEC palette). */
+  /**
+   * The Banner's colour: the one source for the map, the banner bar, the tooltip, the flags and
+   * the site accent (SPEC palette). Never copy these hex values elsewhere.
+   */
   color: string;
+  /** War-mode hatching over the Banner's territory (a second cue besides the colour). */
+  hatch: Hatch;
   /** Top-left cell of the 2×2 base camp. */
   base: { x: number; y: number };
   banner: string;
   crest: string;
   homelandImg: string;
 }
+
+export type Hatch = "vertical" | "horizontal" | "diagonal" | "dots" | "cross";
 
 const img = (kind: string, id: FactionId) => `/factions/${kind}/${id}.png`;
 
@@ -24,7 +31,8 @@ export const FACTIONS: Faction[] = [
     name: "The Goblins",
     motto: "All that glitters is ours",
     homeland: "The Gnawing Pits",
-    color: "#7FA83A",
+    color: "#2B5FA8",
+    hatch: "diagonal",
     base: BASE_CAMPS.goblins,
     banner: img("banners", "goblins"),
     crest: img("crests", "goblins"),
@@ -35,7 +43,8 @@ export const FACTIONS: Faction[] = [
     name: "The Changelings",
     motto: "We were never yours",
     homeland: "The Cradle Fen",
-    color: "#6FA9C8",
+    color: "#2E7D4F",
+    hatch: "horizontal",
     base: BASE_CAMPS.changelings,
     banner: img("banners", "changelings"),
     crest: img("crests", "changelings"),
@@ -46,7 +55,8 @@ export const FACTIONS: Faction[] = [
     name: "The Knaves",
     motto: "Nothing belongs to anyone",
     homeland: "Knave's Hollow",
-    color: "#7A2E3B",
+    color: "#C9A227",
+    hatch: "cross",
     base: BASE_CAMPS.knaves,
     banner: img("banners", "knaves"),
     crest: img("crests", "knaves"),
@@ -57,7 +67,8 @@ export const FACTIONS: Faction[] = [
     name: "The Unburied",
     motto: "No grave can hold us",
     homeland: "The Weeping Barrows",
-    color: "#6B6F80",
+    color: "#6B3FA0",
+    hatch: "dots",
     base: BASE_CAMPS.unburied,
     banner: img("banners", "unburied"),
     crest: img("crests", "unburied"),
@@ -68,7 +79,8 @@ export const FACTIONS: Faction[] = [
     name: "The Wretches",
     motto: "We are the many",
     homeland: "The Burnt Fields",
-    color: "#C4502F",
+    color: "#B3261E",
+    hatch: "vertical",
     base: BASE_CAMPS.wretches,
     banner: img("banners", "wretches"),
     crest: img("crests", "wretches"),

@@ -68,6 +68,21 @@ export async function GET() {
     return `Season ${roman(n)} · #${b.rank} Renown`;
   });
 
+  // the King: the largest holder of the Banner (display only)
+  let king = false;
+  if (p.faction_id && !p.is_excluded && Number(p.balance) > 0) {
+    const { data: top } = await sb
+      .from("players")
+      .select("wallet")
+      .eq("faction_id", p.faction_id)
+      .eq("is_excluded", false)
+      .order("balance", { ascending: false })
+      .order("wallet")
+      .limit(1)
+      .maybeSingle();
+    king = top?.wallet === wallet;
+  }
+
   const ageDays = currentAgeDays(Number(p.age_days), Date.parse(p.age_updated_at));
   const soldiers = soldiersFromBalance(String(p.balance));
   const rawForce = rawForceOf(soldiers, ageDays);
@@ -91,6 +106,7 @@ export async function GET() {
     cellsHeld,
     renown,
     badges,
+    king,
   };
   return NextResponse.json(me, { headers: { "Cache-Control": "no-store" } });
 }

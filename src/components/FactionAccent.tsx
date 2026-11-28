@@ -1,17 +1,9 @@
 "use client";
 
 import { useEffect, useState } from "react";
-import type { FactionId } from "@/lib/factions";
+import { FACTION_BY_ID, type FactionId } from "@/lib/factions";
 import { useSession } from "@/components/wallet/SessionProvider";
 
-/** Each Banner's accent (its own colour, as in SPEC). */
-const ACCENT: Record<FactionId, string> = {
-  goblins: "#7FA83A",
-  changelings: "#6FA9C8",
-  knaves: "#7A2E3B",
-  unburied: "#6B6F80",
-  wretches: "#C4502F",
-};
 
 /**
  * The site takes the colours of the player's Banner: once a sworn player is signed in,
@@ -25,11 +17,11 @@ export function FactionAccent() {
       ? (new URLSearchParams(location.search).get("accent") as FactionId | null)
       : null,
   );
-  const faction = preview && preview in ACCENT ? preview : session.status === "signed-in" ? (session.me?.faction ?? null) : null;
+  const faction = preview && preview in FACTION_BY_ID ? preview : session.status === "signed-in" ? (session.me?.faction ?? null) : null;
   useEffect(() => {
     const root = document.documentElement;
     if (faction) {
-      root.style.setProperty("--faction-accent", ACCENT[faction]);
+      root.style.setProperty("--faction-accent", FACTION_BY_ID[faction].color);
       root.dataset.faction = faction;
     } else {
       root.style.removeProperty("--faction-accent");

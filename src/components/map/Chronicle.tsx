@@ -12,6 +12,8 @@ export interface Capture {
   at: number;
   faction: FactionId;
   cell: number;
+  /** who held it before, when known (the replay starts from it) */
+  from?: FactionId | null;
 }
 
 export interface ChronicleEntry {

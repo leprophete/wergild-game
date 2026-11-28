@@ -1,19 +1,22 @@
 "use client";
 
 import { seasonLabel, shownSeason } from "@/lib/season";
+import { TOKEN_DECIMALS } from "@config/game";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
-import { FACTIONS, FACTION_BY_ID, type FactionId } from "@/lib/factions";
+import { FACTIONS, FACTION_BY_ID, FACTION_IDS, type FactionId } from "@/lib/factions";
 import { STATIC_CELLS, cellLabel } from "@/lib/map/layout";
 import { generateFakeWorld } from "@/lib/map/fakeState";
 import { applyDeploy, applyWithdraw } from "@/lib/map/demoActions";
 import { warMove } from "@/lib/map/demoWar";
+import { computeAdvances, computeBattles } from "@/lib/map/battles";
+import { BattlePanel } from "./BattlePanel";
 import { payloadToCells } from "@/lib/map/remote";
 import { useLiveMap } from "@/lib/map/useLiveMap";
 import WarStrip from "./WarStrip";
 import WarTutorial, { HowTheWarWorks } from "./WarTutorial";
 import { playerForce, type CellState, type FeedEntry, type GameEvent, type PlayerState } from "@/lib/map/state";
-import { filterMatches, type MapFilter } from "@/lib/map/render";
+import { filterMatches, type MapFilter, type MapMode } from "@/lib/map/render";
 import { supabaseConfigured } from "@/lib/supabase/client";
 import MapCanvas, { type FrameBox, type MapApi } from "./MapCanvas";
 import { MapTools } from "./MapTools";
@@ -27,7 +30,7 @@ import { MiniBanners, TopBar } from "./TopBar";
 import { WarCouncil } from "./WarCouncil";
 import { CellPanel, ChooseBannerCard, HomelandCard, MyArmy, SpectatorCard } from "./SidePanel";
 import { useSession } from "@/components/wallet/SessionProvider";
-import { ActivityFeed } from "./ActivityFeed";
+import { WarFeed } from "./ActivityFeed";
 import { MapFilters } from "./MapFilters";
 import { MapRibbonTabs, MapRibbons } from "./MapRibbons";
 import { KnellOverlay, useKnell } from "./KnellOverlay";
@@ -52,6 +55,8 @@ interface World {
   player: PlayerState | null;
   /** live only: latest capture time in the season (the war strip) */
   lastBattleAt?: number | null;
+  /** live only: cells taken in the last hour, read from the server (war mode: arrows, replay) */
+  recent?: Capture[];
 }
 
 /** Live data from Supabase; demo data when Supabase isn't configured or with ?demo in the URL. */
@@ -100,7 +105,7 @@ function useWorld() {
           ...w,
           cells: m.cells,
           feed: [{ id: `w${at}`, at, text }, ...w.feed].slice(0, 20),
-          captures: m.took ? [{ at, faction: m.faction, cell: m.cell }, ...w.captures].slice(0, 20) : w.captures,
+          captures: m.took ? [{ at, faction: m.faction, cell: m.cell, from: m.from }, ...w.captures].slice(0, 20) : w.captures,
           lastBattleAt: at,
         };
       });
@@ -132,7 +137,7 @@ function useWorld() {
       for (const c of cells) {
         if (prev[c.id] === c.owner) continue;
         const at = Date.now();
-        if (c.owner) taken.push({ at, faction: c.owner, cell: c.id });
+        if (c.owner) taken.push({ at, faction: c.owner, cell: c.id, from: prev[c.id] });
         fresh.push({
           id: `${at}-${c.id}`,
           at,
@@ -154,6 +159,7 @@ function useWorld() {
       hours: payload.hours ?? [],
       player: null,
       lastBattleAt: payload.lastBattleAt ?? null,
+      recent: (payload.recent ?? []).map(([cell, f, at]) => ({ at, faction: FACTION_IDS[f], cell })),
     }));
   }, [demo, payload]);
 
@@ -210,6 +216,14 @@ function useScoreTick(world: World | null): ScoreTick | null {
   return tick;
 }
 
+/** Demo map: the Champion can be previewed at any rank (?tokens=250000, ?king). Dev only. */
+function demoPlayer(p: PlayerState): PlayerState {
+  if (typeof window === "undefined" || process.env.NODE_ENV === "production") return p;
+  const q = new URLSearchParams(location.search);
+  const t = Number(q.get("tokens"));
+  return { ...p, tokens: q.has("tokens") && Number.isFinite(t) ? t : p.tokens, king: q.has("king") || p.king };
+}
+
 export default function MapClient() {
   const router = useRouter();
   const { world, setWorld, status } = useWorld();
@@ -228,6 +242,20 @@ export default function MapClient() {
   const session = useSession();
   const [selected, setSelected] = useState<number | null>(null);
   const [filter, setFilter] = useState<MapFilter>("all");
+  // the Art / War switch: War by default once a wallet is connected, Art for visitors; the
+  // player's own choice is kept in this browser
+  const [modePick, setModePick] = useState<MapMode | null>(() => {
+    if (typeof window === "undefined") return null;
+    const v = localStorage.getItem("wg_map_mode");
+    return v === "art" || v === "war" ? v : null;
+  });
+  const mapMode: MapMode = modePick ?? (session.status === "signed-in" ? "war" : "art");
+  const pickMode = (m: MapMode) => {
+    setModePick(m);
+    try {
+      localStorage.setItem("wg_map_mode", m);
+    } catch {}
+  };
   const [drawerOpen, setDrawerOpen] = useState(false);
   const live = world?.mode === "live";
   const account = live && session.status === "signed-in" ? session.me : null;
@@ -256,9 +284,16 @@ export default function MapClient() {
     ? null
     : live
       ? account?.faction
-        ? { wallet: account.wallet, faction: account.faction, soldiers: account.soldiers, ageDays: account.ageDays }
+        ? {
+            wallet: account.wallet,
+            faction: account.faction,
+            soldiers: account.soldiers,
+            ageDays: account.ageDays,
+            tokens: Number(BigInt(account.balance) / BigInt(10) ** BigInt(TOKEN_DECIMALS)),
+            king: account.king,
+          }
         : null
-      : world.player;
+      : world.player && demoPlayer(world.player);
   const deployed = useMemo(() => cells.reduce((s, c) => s + c.mine, 0), [cells]);
   const filterCount = useMemo(
     () => (filter === "all" ? 0 : filterMatches(cells, world?.events ?? [], filter, Date.now()).length),
@@ -408,10 +443,63 @@ export default function MapClient() {
         return;
       }
       setSelected(id);
+      setBattleId(null);
       if (id !== null) setDrawerOpen(true);
     },
     [post],
   );
+
+  // --- war mode: battles, advances, the hour's replay ------------------------
+  const war = mapMode === "war";
+  const battles = useMemo(() => (war ? computeBattles(cells) : []), [war, cells]);
+  // the cells taken in the last hour: the server's list (live; the previous owner when this page
+  // saw it change) or the ones taken while the demo runs
+  const taken = useMemo(() => {
+    if (!world) return [];
+    const since = Date.now() - 3_600_000;
+    const seen = world.captures.filter((c) => c.at > since);
+    if (world.mode !== "live") return seen;
+    return (world.recent ?? []).map((r) => ({ ...r, from: seen.find((c) => c.cell === r.cell)?.from }));
+  }, [world]);
+  const advances = useMemo(() => (war ? computeAdvances(cells, taken) : []), [war, cells, taken]);
+  const [battleId, setBattleId] = useState<number | null>(null);
+  const battle = battles.find((b) => b.id === battleId) ?? null;
+  // the map as it stood about an hour ago (or when the page opened): the battles' change over 1 h
+  const history = useRef<{ at: number; cells: CellState[] }[]>([]);
+  useEffect(() => {
+    if (!world) return;
+    const now = Date.now();
+    const h = history.current;
+    if (h[h.length - 1]?.cells !== world.cells) h.push({ at: now, cells: world.cells });
+    while (h.length > 2 && h[1].at <= now - 3_600_000) h.shift();
+  }, [world]);
+  const before = () => {
+    const h = history.current;
+    const cut = Date.now() - 3_600_000;
+    return [...h].reverse().find((s) => s.at <= cut) ?? h[0] ?? null;
+  };
+
+  // "Replay the knell": the hour's changes again in 5 s, one cell after another
+  const [replay, setReplay] = useState<CellState[] | null>(null);
+  const replayTimers = useRef<number[]>([]);
+  useEffect(() => () => replayTimers.current.forEach(clearTimeout), []);
+  const startReplay = () => {
+    if (replay || !taken.length) return;
+    const changes = [...taken].sort((a, b) => a.at - b.at);
+    const start = cells.map((c) => c);
+    const firstFrom = new Map<number, FactionId | null>();
+    for (const ch of changes) if (!firstFrom.has(ch.cell)) firstFrom.set(ch.cell, ch.from ?? null);
+    for (const [id, from] of firstFrom) start[id] = { ...start[id], owner: from };
+    setReplay(start);
+    play("knell");
+    const step = 4400 / changes.length;
+    changes.forEach((ch, i) =>
+      replayTimers.current.push(
+        window.setTimeout(() => setReplay((r) => r && r.map((c) => (c.id === ch.cell ? { ...c, owner: ch.faction } : c))), 500 + i * step),
+      ),
+    );
+    replayTimers.current.push(window.setTimeout(() => setReplay(null), 5400));
+  };
 
   if (!world) {
     // the map cannot load: let the loading screen go and show why
@@ -469,6 +557,9 @@ export default function MapClient() {
     return null;
   };
 
+  const battlePanel = battle ? (
+    <BattlePanel battle={battle} before={before()} live={live} onClose={() => setBattleId(null)} />
+  ) : null;
   const cellPanel =
     selected !== null ? (
       <CellPanel
@@ -506,7 +597,7 @@ export default function MapClient() {
       )}
       <HowTheWarWorks className="mt-4 block" />
       {/* phones: the cell opens in its own sheet, over the map */}
-      {(phone ? null : cellPanel) ?? (me ? <HomelandCard factionId={me.faction} /> : null)}
+      {(phone ? null : (battlePanel ?? cellPanel)) ?? (me ? <HomelandCard factionId={me.faction} /> : null)}
       <Chronicle entries={chronicle} />
     </>
   );
@@ -589,7 +680,7 @@ export default function MapClient() {
               <MapRibbons frame={frameBox} value={filter} onToggle={toggleFilter} matches={filterCount} />
             )}
             <MapCanvas
-              cells={cells}
+              cells={replay ?? cells}
               myFaction={me?.faction ?? null}
               selectedId={selected}
               filter={filter}
@@ -606,7 +697,67 @@ export default function MapClient() {
               fadeRect={RIDER_RECT}
               highlight={guide.step === "pick" || guide.step === "deploy" ? targets : undefined}
               onFrameRect={setFrameBox}
+              mode={mapMode}
+              battles={battles}
+              advances={advances}
+              selectedBattle={battleId}
+              onBattle={(id) => {
+                setBattleId(id);
+                setSelected(null);
+                setDrawerOpen(true);
+              }}
             />
+            {/* war mode: what the marks mean (bottom left, inside the frame) */}
+            {war && (
+              <ul className="map-slip absolute bottom-3 left-3 z-20 space-y-0.5 px-2.5 py-1.5 font-book text-[13px] leading-tight text-ink md:bottom-(--in-b,10px) md:left-(--in-l,10px)">
+                <li className="flex items-center gap-2">
+                  <span className="inline-block h-3 w-3 border-[1.5px] border-[#F2C94C] outline outline-1 outline-ink/60" /> Your cells
+                </li>
+                <li className="flex items-center gap-2">
+                  <span className="inline-block h-3 w-3 bg-ink/10 outline outline-2 -outline-offset-2 outline-blood/80" /> Contested · attacker&apos;s edge
+                </li>
+                <li className="flex items-center gap-2">
+                  <span className="inline-block h-[2px] w-4 bg-[#ffb347] shadow-[0_0_3px_2px_rgba(255,138,30,0.45)]" /> Front line
+                </li>
+                <li className="flex items-center gap-2">
+                  <span className="battle-seal !h-3.5 !w-3.5" /> Battle · tap for details
+                </li>
+                <li className="flex items-center gap-2">
+                  <span className="inline-block w-4 border-t-[3px] border-dashed border-ink/70" /> Advance · last hour
+                </li>
+              </ul>
+            )}
+            {/* the Art / War switch, top right inside the frame */}
+            <div
+              role="group"
+              aria-label="Map style"
+              className={`absolute z-20 flex ${full ? "right-4 top-4" : "right-3 top-3 md:right-(--in-r,10px) md:top-(--in-t,10px)"}`}
+            >
+              {taken.length > 0 && (
+                <button
+                  type="button"
+                  onClick={startReplay}
+                  disabled={!!replay}
+                  className="map-slip mr-2 h-[30px] px-3 font-display text-[11px] tracking-[0.12em] text-blood hover:text-ink disabled:opacity-60"
+                  title="The last hour's changes, again, in 5 seconds"
+                >
+                  {replay ? "THE KNELL…" : "REPLAY THE KNELL"}
+                </button>
+              )}
+              {(["art", "war"] as const).map((m) => (
+                <button
+                  key={m}
+                  type="button"
+                  onClick={() => pickMode(m)}
+                  aria-pressed={mapMode === m}
+                  className={`map-slip h-[30px] px-3 font-display text-[11px] tracking-[0.16em] ${
+                    mapMode === m ? "text-blood" : "text-ink/55 hover:text-ink"
+                  }`}
+                >
+                  {m === "art" ? "ART" : "WAR"}
+                </button>
+              ))}
+            </div>
             {/* phones: the thin gilded frame instead of the illuminated one (no rider) */}
             <div className="md:hidden">
               <MapFrame />
@@ -640,12 +791,6 @@ export default function MapClient() {
                 </button>
               </div>
             )}
-            {/* phones: the last news over the sea (larger screens have the Chronicle) */}
-            {world.feed.length > 0 && (
-              <div className="absolute inset-x-0 bottom-3 md:hidden">
-                <ActivityFeed entries={world.feed} />
-              </div>
-            )}
           </main>
         </div>
 
@@ -655,6 +800,8 @@ export default function MapClient() {
             <MapTools onCapture={() => setCapturing(true)} />
           </MapRibbonTabs>
         )}
+        {/* under the map: the last five events (wide screens: under the grid, see below) */}
+        {!full && <WarFeed entries={world.feed} className="mt-3 xl:hidden" />}
 
         {/* the side panel, a manuscript page: beside the map from 1280 px, exactly as tall as the
             frame (top and foot lined up with it; longer content scrolls inside), under it below */}
@@ -687,13 +834,16 @@ export default function MapClient() {
         </aside>
 
         {/* phones: the chosen cell in a sheet over the map's foot */}
-        {phone && cellPanel && drawerOpen && (
+        {phone && (battlePanel ?? cellPanel) && drawerOpen && (
           <div className="manuscript fixed inset-x-0 bottom-0 z-40 max-h-[70dvh] overflow-y-auto px-4 pb-6 pt-1 [&>section:first-of-type>*:first-child]:mt-2">
             {guide.step && <GuideCard inline step={guide.step} cell={selected} onSkip={guide.finish} />}
-            {cellPanel}
+            {battlePanel ?? cellPanel}
           </div>
         )}
       </div>
+
+      {/* wide screens: the last five events, centred under the map's column */}
+      {!full && <WarFeed entries={world.feed} className="relative z-[1] -mt-2 mb-2 hidden xl:flex xl:pr-[356px]" />}
 
       {/* under the map: the War Council, full width (centred), under an ornament */}
       <section className="relative z-[1] px-3 pb-10 pt-2 md:px-6">

@@ -5,6 +5,8 @@ import { GRID_W } from "@config/game";
 import { FACTIONS, FACTION_BY_ID, type FactionId } from "@/lib/factions";
 import { rankedForces, type CellState, type GameEvent } from "@/lib/map/state";
 import { STATIC_CELLS, cellLabel } from "@/lib/map/layout";
+import { useNow } from "@/lib/useNow";
+import type { Advance, Battle } from "@/lib/map/battles";
 import {
   CELL,
   WORLD_H,
@@ -23,8 +25,11 @@ import {
   drawTerritory,
   hoverArea,
   rgbaOf,
+  countdown,
+  WAR_FILL_ALPHA,
   worldToCell,
   type CellAnim,
+  type MapMode,
   type Decor,
   type Fonts,
   type MapFilter,
@@ -71,6 +76,13 @@ interface Props {
    * with it (the side panel, the tabs and zoom seals inside the frame).
    */
   onFrameRect?: (r: FrameBox) => void;
+  /** The Art / War switch (render.ts MapMode). Default: art. */
+  mode?: MapMode;
+  /** War mode: the battles shown (front lines and markers) and the advance arrows. */
+  battles?: Battle[];
+  advances?: Advance[];
+  selectedBattle?: number | null;
+  onBattle?: (id: number) => void;
 }
 
 export interface FrameBox {
@@ -177,8 +189,16 @@ export default function MapCanvas(props: Props) {
   const hoverRef = useRef<number | null>(null);
   const animsRef = useRef<CellAnim[]>([]);
   const prevCellsRef = useRef<CellState[] | null>(null);
-  const indexRef = useRef<OverlayIndex>({ contested: [], garrisons: [], mine: [], veil: null, matches: null, events: [] });
+  const indexRef = useRef<OverlayIndex>({ contested: [], garrisons: [], mine: [], veil: null, matches: null, events: [], forces: {} });
   const geoRef = useRef<TerritoryGeometry>({ key: "", zones: [] });
+  /**
+   * The territory layer, cached for each style: the Art / War switch only swaps which one is
+   * drawn (no geometry rebuilt). The style not on screen is brought up to date when idle.
+   */
+  const terrCache = useRef<Partial<Record<MapMode, { canvas: HTMLCanvasElement; geo: TerritoryGeometry }>>>({});
+  const modeRef = useRef<MapMode | null>(null);
+  /** the Art / War cross-fade: the old picture, fading out over the new one (300 ms) */
+  const fadeRef = useRef<HTMLCanvasElement>(null);
   const propsRef = useRef(props);
   propsRef.current = props;
   const layerRef = useRef<HTMLDivElement>(null);
@@ -191,11 +211,18 @@ export default function MapCanvas(props: Props) {
     if (!framedRef.current || !p.extent) return { x0: 0, y0: 0, x1: WORLD_W, y1: WORLD_H };
     return wideRef.current && p.extentWide ? p.extentWide : p.extent;
   };
+  const swordsRef = useRef<HTMLDivElement>(null);
   const syncLayer = () => {
     const v = viewRef.current;
     const el = layerRef.current;
     if (el) el.style.transform = `translate(${v.tx}px, ${v.ty}px) scale(${v.s})`;
+    const sw = swordsRef.current;
+    if (sw) {
+      sw.style.transform = `translate(${v.tx}px, ${v.ty}px) scale(${v.s})`;
+      sw.style.setProperty("--s", String(v.s));
+    }
   };
+
   /** Campfires (the living layer): a few of the cells holding the most soldiers. */
   const firesRef = useRef<{ x: number; y: number }[]>([]);
   /** The night veil's strength now (0 by day). Dev: ?night=0.35 forces it. */
@@ -248,7 +275,36 @@ export default function MapCanvas(props: Props) {
       highlight: p.highlight,
       pulse: pulseRef.current,
       pennants: !ambientFlags(),
+      mode: p.mode ?? "art",
+      eventSeals: false,
     };
+  };
+
+  /**
+   * The illustration for a world rectangle. War mode tones it down (≈ CSS sepia(0.5)
+   * saturate(0.4) brightness(0.9)) so the Banners' colours read first: a partial desaturation,
+   * then a warm multiply. Composite operations rather than ctx.filter: the same result in every
+   * browser.
+   */
+  const drawImagery = (ctx: CanvasRenderingContext2D, rect: WorldRect, devPx: number) => {
+    const war = propsRef.current.mode === "war";
+    imageryRef.current!.draw(ctx, rect, devPx, war);
+    // the toned files (gen-war-images.mjs) are drawn as they are; only while they load is the
+    // plain illustration toned here
+    if (!war || imageryRef.current!.hasWar()) return;
+    const x0 = Math.max(0, rect.x0);
+    const y0 = Math.max(0, rect.y0);
+    const x1 = Math.min(WORLD_W, rect.x1);
+    const y1 = Math.min(WORLD_H, rect.y1);
+    if (x1 <= x0 || y1 <= y0) return;
+    ctx.save();
+    ctx.globalCompositeOperation = "saturation";
+    ctx.fillStyle = "rgba(128,128,128,0.6)";
+    ctx.fillRect(x0, y0, x1 - x0, y1 - y0);
+    ctx.globalCompositeOperation = "multiply";
+    ctx.fillStyle = "rgb(236,218,188)";
+    ctx.fillRect(x0, y0, x1 - x0, y1 - y0);
+    ctx.restore();
   };
 
   /**
@@ -265,6 +321,10 @@ export default function MapCanvas(props: Props) {
       const x = cx(a.cell % GRID_W);
       const y = cy(Math.floor(a.cell / GRID_W));
       if (x > rect.x1 || y > rect.y1 || x + CELL < rect.x0 || y + CELL < rect.y0) continue;
+      if (propsRef.current.mode === "war") {
+        drawWarConquest(ctx, a, t, x, y, devPx);
+        continue;
+      }
       const k = 1 - Math.pow(1 - t, 2.2);
       const r = k * CELL * 0.78;
       const mx = x + CELL / 2;
@@ -288,7 +348,7 @@ export default function MapCanvas(props: Props) {
       ctx.rect(x - CELL, y - CELL, CELL * 3, CELL * 3);
       ragged(ctx);
       ctx.clip("evenodd");
-      imageryRef.current!.draw(ctx, { x0: x, y0: y, x1: x + CELL, y1: y + CELL }, devPx);
+      drawImagery(ctx, { x0: x, y0: y, x1: x + CELL, y1: y + CELL }, devPx);
       if (a.from) {
         ctx.globalCompositeOperation = "multiply";
         ctx.fillStyle = rgbaOf(FACTION_BY_ID[a.from].color, 0.42);
@@ -309,6 +369,46 @@ export default function MapCanvas(props: Props) {
         ctx.stroke();
         ctx.restore();
       }
+    }
+  };
+
+  /**
+   * War mode, a cell changes hands (800 ms): a white flash, then the new colour fills the cell
+   * from its centre (a growing square; outside it, the cell as it was: toned illustration and the
+   * old Banner's fill).
+   */
+  const drawWarConquest = (ctx: CanvasRenderingContext2D, a: CellAnim, t: number, x: number, y: number, devPx: number) => {
+    const k = 1 - Math.pow(1 - Math.min(1, Math.max(0, (t - 0.15) / 0.85)), 2);
+    const h = (k * CELL) / 2;
+    const mx = x + CELL / 2;
+    const my = y + CELL / 2;
+    ctx.save();
+    ctx.beginPath();
+    ctx.rect(x, y, CELL, CELL);
+    ctx.rect(mx - h, my - h, h * 2, h * 2);
+    ctx.clip("evenodd");
+    drawImagery(ctx, { x0: x, y0: y, x1: x + CELL, y1: y + CELL }, devPx);
+    if (a.from) {
+      ctx.fillStyle = rgbaOf(FACTION_BY_ID[a.from].color, WAR_FILL_ALPHA);
+      ctx.fillRect(x, y, CELL, CELL);
+    }
+    ctx.restore();
+    // the flash: white, fading out over the first 30 %
+    if (t < 0.3) {
+      ctx.fillStyle = `rgba(255,255,255,${0.85 * (1 - t / 0.3)})`;
+      ctx.fillRect(x, y, CELL, CELL);
+    }
+    // the burn: the cell's edges char, glowing orange then black, and cool down
+    if (t > 0.1) {
+      const b = Math.min(1, (t - 0.1) / 0.9);
+      ctx.save();
+      ctx.beginPath();
+      ctx.rect(x, y, CELL, CELL);
+      ctx.clip();
+      ctx.lineWidth = CELL * 0.22 * (1 - b * 0.5);
+      ctx.strokeStyle = `rgba(${Math.round(255 - 215 * b)},${Math.round(120 - 100 * b)},${Math.round(20 - 10 * b)},${0.75 * (1 - b)})`;
+      ctx.strokeRect(x, y, CELL, CELL);
+      ctx.restore();
     }
   };
 
@@ -334,7 +434,7 @@ export default function MapCanvas(props: Props) {
       ctx.drawImage(under, r.x0, r.y0, w, h);
       ctx.restore();
     }
-    imageryRef.current!.draw(ctx, rect, devPx ?? dpr * v.s);
+    drawImagery(ctx, rect, devPx ?? dpr * v.s);
     // watercolour bands: multiply, like pigment on paper (soft by nature: a cached layer)
     const terr = terrRef.current!;
     const R = resRef.current;
@@ -343,7 +443,8 @@ export default function MapCanvas(props: Props) {
     const x1 = Math.min(WORLD_W, rect.x1);
     const y1 = Math.min(WORLD_H, rect.y1);
     if (x1 > x0 && y1 > y0) {
-      ctx.globalCompositeOperation = "multiply";
+      // art: pigment on paper (multiply); war: a plain 45 % fill over the toned illustration
+      ctx.globalCompositeOperation = p.mode === "war" ? "source-over" : "multiply";
       ctx.drawImage(terr, x0 * R, y0 * R, (x1 - x0) * R, (y1 - y0) * R, x0, y0, x1 - x0, y1 - y0);
       ctx.globalCompositeOperation = "source-over";
     }
@@ -544,18 +645,23 @@ export default function MapCanvas(props: Props) {
       );
       // the illustration: overview level first; sharper levels and tiles come with the zoom
       const imagery = new WorldImagery(() => invalidate());
-      if (!(await imagery.init()) || cancelled) return;
+      const firstWar = propsRef.current.mode === "war";
+      if (!(await imagery.init(firstWar ? "war" : "art")) || cancelled) return;
       const mobile = Math.min(window.innerWidth, window.innerHeight) < 700;
-      if (!mobile) imagery.prefetchMedium();
+      if (!mobile) imagery.prefetchMedium(firstWar);
       imageryRef.current = imagery;
       decorRef.current = buildDecor();
       // the watercolour layer is soft by nature: a modest cached resolution is enough
       const R = mobile ? 1.3 : 2;
       resRef.current = R;
-      const terr = document.createElement("canvas");
-      terr.width = Math.round(WORLD_W * R);
-      terr.height = Math.round(WORLD_H * R);
-      terrRef.current = terr;
+      const layer = () => {
+        const c = document.createElement("canvas");
+        c.width = Math.round(WORLD_W * R);
+        c.height = Math.round(WORLD_H * R);
+        return { canvas: c, geo: { key: "", zones: [] } as TerritoryGeometry };
+      };
+      terrCache.current = { art: layer(), war: layer() };
+      terrRef.current = terrCache.current[propsRef.current.mode ?? "art"]!.canvas;
       setReady(true);
     })();
     return () => {
@@ -568,13 +674,44 @@ export default function MapCanvas(props: Props) {
     if (!ready || !terrRef.current) return;
     const prev = prevCellsRef.current;
     const t0 = performance.now();
-    // frontiers, gradients and crests: rebuilt only when an owner changes
-    const key = ownersKey(props.cells);
-    if (key !== geoRef.current.key) {
-      geoRef.current = buildTerritoryGeometry(props.cells);
-      drawTerritory(terrRef.current, resRef.current, geoRef.current);
-      statsRef.current.territoryCells = geoRef.current.zones.length;
+    // frontiers, gradients and crests: rebuilt only when an owner changes, once per style;
+    // the Art / War switch takes the other cached layer as it is
+    const mode = props.mode ?? "art";
+    const owners = ownersKey(props.cells);
+    const build = (m: MapMode) => {
+      const slot = terrCache.current[m]!;
+      if (slot.geo.key === m + owners) return;
+      slot.geo = buildTerritoryGeometry(props.cells, m);
+      drawTerritory(slot.canvas, resRef.current, slot.geo, m);
       statsRef.current.geometryBuilds = (statsRef.current.geometryBuilds ?? 0) + 1;
+    };
+    build(mode);
+    const slot = terrCache.current[mode]!;
+    terrRef.current = slot.canvas;
+    geoRef.current = slot.geo;
+    statsRef.current.territoryCells = slot.geo.zones.length;
+    // the other style, when the browser is idle, so a later switch finds it ready
+    const other: MapMode = mode === "war" ? "art" : "war";
+    const idle = (window.requestIdleCallback ?? ((f: () => void) => window.setTimeout(f, 200))) as (f: () => void) => number;
+    const cancelIdle = (window.cancelIdleCallback ?? window.clearTimeout) as (id: number) => void;
+    const idleId = idle(() => build(other));
+    // the switch itself: the old picture fades out over the new one (opacity only, 300 ms)
+    const switched = modeRef.current !== null && modeRef.current !== mode;
+    modeRef.current = mode;
+    const fade = fadeRef.current;
+    const main = canvasRef.current;
+    if (switched && fade && main && !reducedMotion()) {
+      fade.width = main.width;
+      fade.height = main.height;
+      fade.getContext("2d")!.drawImage(main, 0, 0);
+      fade.style.transition = "none";
+      fade.style.opacity = "1";
+      requestAnimationFrame(() =>
+        requestAnimationFrame(() => {
+          fade.style.transition = "opacity 300ms ease";
+          fade.style.opacity = "0";
+        }),
+      );
     }
     if (prev && prev !== props.cells) {
       if (!reducedMotion()) {
@@ -584,8 +721,9 @@ export default function MapCanvas(props: Props) {
     statsRef.current.lastTerritoryMs = performance.now() - t0;
     prevCellsRef.current = props.cells;
     invalidate();
+    return () => cancelIdle(idleId);
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [ready, props.cells]);
+  }, [ready, props.cells, props.mode]);
 
   // campfires: 4 cells picked (stably, by a hash) among the 10 holding the most soldiers; they
   // move only when that top 10 changes. Base camps and water excepted.
@@ -671,17 +809,30 @@ export default function MapCanvas(props: Props) {
       pennants: ambientFlags,
       night: () => nightRef.current,
       fires: () => firesRef.current,
+      fronts: () => (propsRef.current.mode === "war" ? (propsRef.current.battles ?? []).map((b) => b.along) : []),
     });
     ambientRef.current = a;
     a.setVisible(!document.hidden);
     updateLiving();
-    const io = new IntersectionObserver(([e]) => a.setOnscreen(e.isIntersecting), { threshold: 0 });
+    // the CSS animations of the map's layers (the fronts' glow) pause with the rest
+    let onscreen = true;
+    const pause = () => (wrap.dataset.paused = document.hidden || !onscreen ? "1" : "0");
+    const io = new IntersectionObserver(
+      ([e]) => {
+        onscreen = e.isIntersecting;
+        a.setOnscreen(onscreen);
+        pause();
+      },
+      { threshold: 0 },
+    );
     io.observe(wrap);
+    document.addEventListener("visibilitychange", pause);
     const mq = window.matchMedia("(prefers-reduced-motion: reduce)");
     mq.addEventListener("change", updateLiving);
     if (process.env.NODE_ENV !== "production") (window as unknown as { __wgAmbient: Ambient }).__wgAmbient = a;
     return () => {
       io.disconnect();
+      document.removeEventListener("visibilitychange", pause);
       mq.removeEventListener("change", updateLiving);
       a.destroy();
       ambientRef.current = null;
@@ -732,6 +883,7 @@ export default function MapCanvas(props: Props) {
             crests: crestsRef.current,
             scale: s,
             view: rect,
+            mode: p.mode,
           },
           0,
         );
@@ -865,33 +1017,40 @@ export default function MapCanvas(props: Props) {
       }
       const c = propsRef.current.cells[id];
       tip.replaceChildren();
-      const head = document.createElement("div");
-      head.className = "font-book text-[11px] text-gold";
-      head.textContent = cellLabel(id);
-      tip.append(head);
+      // one line: "E-8 · held by ● The Goblins · 623 vs 410 ● The Wretches"
       const ranked = c ? rankedForces(c) : [];
-      if (!ranked.length) {
-        const none = document.createElement("div");
-        none.className = "font-book italic text-parchment/70";
-        none.textContent = "Unclaimed";
-        tip.append(none);
-      }
-      for (const r of ranked) {
-        const row = document.createElement("div");
-        row.className = "flex justify-between gap-3";
-        // a colour swatch + the name in clear text: readable for every Banner colour
-        const name = document.createElement("span");
-        name.className = "flex items-center gap-1.5";
+      const banner = (f: FactionId) => {
+        const el = document.createElement("span");
+        el.className = "whitespace-nowrap";
         const dot = document.createElement("i");
-        dot.className = "inline-block h-2 w-2 rounded-full ring-1 ring-parchment/40";
-        dot.style.background = FACTION_BY_ID[r.faction].color;
-        name.append(dot, FACTION_BY_ID[r.faction].name);
-        const val = document.createElement("span");
-        val.className = "font-book text-parchment";
-        val.textContent = fmt(r.force);
-        row.append(name, val);
-        tip.append(row);
+        dot.className = "mr-1 inline-block h-2 w-2 rounded-full ring-1 ring-parchment/50 align-[1px]";
+        dot.style.background = FACTION_BY_ID[f].color;
+        el.append(dot, FACTION_BY_ID[f].name);
+        return el;
+      };
+      const line = document.createElement("div");
+      line.className = "whitespace-nowrap";
+      const label = document.createElement("span");
+      label.className = "text-gold";
+      label.textContent = cellLabel(id);
+      line.append(label, " · ");
+      if (!ranked.length) line.append("unclaimed");
+      else {
+        if (c.owner) line.append("held by ", banner(c.owner));
+        else line.append("no lord");
+        const first = ranked.find((r) => r.faction === c.owner) ?? ranked[0];
+        const second = ranked.find((r) => r !== first);
+        const num = (n: number) => {
+          const b = document.createElement("b");
+          b.className = "font-semibold text-parchment";
+          b.textContent = fmt(n);
+          return b;
+        };
+        line.append(" · ", num(first.force));
+        if (second) line.append(" vs ", num(second.force), " ", banner(second.faction));
+        else line.append(" soldiers");
       }
+      tip.append(line);
       if (c && c.mine > 0) {
         const mine = document.createElement("div");
         mine.className = "mt-0.5 border-t border-gold/25 pt-0.5 text-gold";
@@ -1006,6 +1165,16 @@ export default function MapCanvas(props: Props) {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
+  const war = props.mode === "war" && !props.preview;
+  const battles = props.battles ?? [];
+  const advances = props.advances ?? [];
+  const events = props.preview ? [] : props.events.filter((e) => e.zone);
+  // the layers mount once the map is ready, and the seals change: place them at once
+  useEffect(() => {
+    if (ready) syncLayer();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [ready, events.map((e) => e.id).join()]);
+
   return (
     <div ref={wrapRef} className="absolute inset-0 overflow-hidden">
       {props.overlay && (
@@ -1022,6 +1191,99 @@ export default function MapCanvas(props: Props) {
       {!props.preview && (
         <canvas ref={ambientCanvasRef} aria-hidden className="pointer-events-none absolute inset-0 z-[3] h-full w-full" />
       )}
+      {/* war mode, over the map in world units (they follow pan and zoom): the advance arrows,
+          the front lines (a static glow that only breathes in opacity), one small seal per battle
+          (name and % on hover, the panel on click), and the events' marks on their zones. Always
+          mounted: the Art / War switch only fades this layer in or out. */}
+      {!props.preview && ready && (
+        <div
+          ref={swordsRef}
+          data-war={war ? "1" : "0"}
+          className="war-layer pointer-events-none absolute left-0 top-0 z-[3] origin-top-left"
+          style={{ width: WORLD_W, height: WORLD_H }}
+        >
+          <svg aria-hidden className="absolute left-0 top-0 overflow-visible" width={WORLD_W} height={WORLD_H}>
+            <defs>
+              {advances.map((a) => (
+                <marker key={a.faction} id={`adv-${a.faction}`} viewBox="0 0 10 10" refX="5" refY="5" markerWidth="5" markerHeight="5" orient="auto-start-reverse">
+                  <path d="M0 0L10 5L0 10z" fill={FACTION_BY_ID[a.faction].color} stroke="#1a120a" strokeWidth="1" />
+                </marker>
+              ))}
+            </defs>
+            {advances.map((a) => (
+              <g key={a.faction}>
+                <path d={a.path} fill="none" stroke="#1a120a" strokeOpacity="0.6" strokeWidth="5" strokeLinecap="round" vectorEffect="non-scaling-stroke" />
+                <path
+                  d={a.path}
+                  fill="none"
+                  stroke={FACTION_BY_ID[a.faction].color}
+                  strokeWidth="3"
+                  strokeLinecap="round"
+                  strokeDasharray="8 5"
+                  vectorEffect="non-scaling-stroke"
+                  markerEnd={`url(#adv-${a.faction})`}
+                />
+              </g>
+            ))}
+          </svg>
+          {/* the glow: a wide, faint orange stroke, no blur; its own layer, so its breathing is
+              an opacity change the compositor does alone */}
+          <svg aria-hidden className="front-glow-layer absolute left-0 top-0 overflow-visible" width={WORLD_W} height={WORLD_H}>
+            {battles.map((b) => (
+              <path key={b.id} d={b.path} fill="none" stroke="#ff8a1e" strokeOpacity="0.35" strokeWidth="9" strokeLinecap="round" strokeLinejoin="round" vectorEffect="non-scaling-stroke" />
+            ))}
+          </svg>
+          <svg aria-hidden className="absolute left-0 top-0 overflow-visible" width={WORLD_W} height={WORLD_H}>
+            {battles.map((b) => (
+              <g key={b.id}>
+                <path d={b.path} fill="none" stroke="#1a0d05" strokeOpacity="0.8" strokeWidth="3.5" strokeLinecap="round" strokeLinejoin="round" vectorEffect="non-scaling-stroke" />
+                <path d={b.path} fill="none" stroke="#ffb347" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" vectorEffect="non-scaling-stroke" />
+              </g>
+            ))}
+          </svg>
+          {battles.map((b) => {
+            const pa = Math.round((b.forceA / (b.forceA + b.forceB || 1)) * 1000) / 10;
+            const [x, y] = b.along[Math.floor(b.along.length / 2)] ?? b.center;
+            return (
+              <button
+                key={b.id}
+                type="button"
+                onClick={() => props.onBattle?.(b.id)}
+                aria-pressed={props.selectedBattle === b.id}
+                aria-label={`${b.name}: ${FACTION_BY_ID[b.a].name} ${pa.toFixed(1)}%, ${FACTION_BY_ID[b.b].name} ${(100 - pa).toFixed(1)}%`}
+                className="battle-pin pointer-events-auto"
+                style={{ left: x, top: y }}
+              >
+                <span className="battle-seal" aria-hidden>
+                  <svg viewBox="0 0 24 24" width="16" height="16">
+                    {/* two swords, crossed: blades, guards, grips, pommels */}
+                    <g stroke="#f3e6c6" strokeLinecap="round" fill="none">
+                      <path d="M4 4L16 16M20 4L8 16" strokeWidth="1.8" />
+                      <path d="M13.5 17.5l4-4M10.5 17.5l-4-4" strokeWidth="2.2" />
+                      <path d="M17 17l2.5 2.5M7 17l-2.5 2.5" strokeWidth="2.4" />
+                    </g>
+                    <circle cx="20.3" cy="20.3" r="1.4" fill="#f3e6c6" />
+                    <circle cx="3.7" cy="20.3" r="1.4" fill="#f3e6c6" />
+                  </svg>
+                </span>
+                <span className="battle-bar" aria-hidden>
+                  <span style={{ width: `${pa}%`, background: FACTION_BY_ID[b.a].color }} />
+                  <span style={{ width: `${100 - pa}%`, background: FACTION_BY_ID[b.b].color }} />
+                </span>
+                <span className="map-tip" aria-hidden>
+                  <span className="block font-display text-[11px] font-semibold uppercase tracking-[0.1em]">{b.name}</span>
+                  <span className="block font-book text-[14px]">
+                    {FACTION_BY_ID[b.a].name} {pa.toFixed(1)}% · {(100 - pa).toFixed(1)}% {FACTION_BY_ID[b.b].name}
+                  </span>
+                </span>
+              </button>
+            );
+          })}
+          {events.map((e) => (
+            <EventMark key={e.id} event={e} at={eventSpot(e, battles)} />
+          ))}
+        </div>
+      )}
       <canvas
         ref={canvasRef}
         className="block h-full w-full touch-none select-none"
@@ -1029,11 +1291,13 @@ export default function MapCanvas(props: Props) {
         aria-label="War map of the five Banners"
         role="img"
       />
+      {/* the Art / War cross-fade: a copy of the old picture, fading out (see the data effect) */}
+      <canvas ref={fadeRef} aria-hidden className="pointer-events-none absolute inset-0 z-[2] h-full w-full opacity-0" />
       {/* exact numbers, on hover only (desktop) */}
       <div
         ref={tipRef}
         style={{ display: "none" }}
-        className="pointer-events-none absolute left-0 top-0 z-20 min-w-[150px] rounded-md border border-gold/40 bg-charcoal/95 px-2.5 py-1.5 text-[12px] leading-snug text-parchment/85 shadow-xl"
+        className="pointer-events-none absolute left-0 top-0 z-20 rounded-md border border-gold/40 bg-charcoal/95 px-2.5 py-1.5 font-book text-[14px] leading-snug text-parchment/85 shadow-xl"
         role="tooltip"
       />
       {!ready && (
@@ -1042,5 +1306,45 @@ export default function MapCanvas(props: Props) {
         </div>
       )}
     </div>
+  );
+}
+
+/**
+ * Where an event's mark stands: a corner of its zone (half a cell in), the one farthest from any
+ * battle's front line, so it never sits on a front.
+ */
+function eventSpot(e: GameEvent, battles: Battle[]): [number, number] {
+  const z = e.zone!;
+  const corners: [number, number][] = [
+    [(z.x + 0.5) * CELL, (z.y + 0.5) * CELL],
+    [(z.x + z.w - 0.5) * CELL, (z.y + 0.5) * CELL],
+    [(z.x + 0.5) * CELL, (z.y + z.h - 0.5) * CELL],
+    [(z.x + z.w - 0.5) * CELL, (z.y + z.h - 0.5) * CELL],
+  ];
+  const clear = (p: [number, number]) =>
+    Math.min(Infinity, ...battles.flatMap((b) => b.along.map(([x, y]) => Math.hypot(x - p[0], y - p[1]))));
+  return corners.reduce((best, p) => (clear(p) > clear(best) ? p : best));
+}
+
+/**
+ * An event's mark, on its zone: a small wax seal (a skull for the Plague, ×3 for the Tithe).
+ * Its name and countdown on hover. Constant size on screen.
+ */
+function EventMark({ event: e, at }: { event: GameEvent; at: [number, number] }) {
+  const now = useNow(30_000);
+  if (e.endsAt <= now) return null;
+  const live = e.startsAt <= now;
+  const tithe = e.type === "tithe";
+  const name = tithe ? "The Tithe · ×3" : e.type === "plague" ? "The Plague" : "The Rush";
+  return (
+    <span className="event-mark pointer-events-auto" tabIndex={0} style={{ left: at[0], top: at[1] }} aria-label={name}>
+      <span className={`event-seal ${tithe ? "event-seal-gold" : ""}`}>{tithe ? "×3" : e.type === "plague" ? "☠" : "R"}</span>
+      <span className="map-tip" aria-hidden>
+        <span className={`block font-display text-[11px] font-semibold uppercase tracking-[0.1em] ${tithe ? "" : "text-blood"}`}>{name}</span>
+        <span className="block whitespace-nowrap font-book text-[14px]" suppressHydrationWarning>
+          {live ? "ends in" : "comes in"} {countdown((live ? e.endsAt : e.startsAt) - now)}
+        </span>
+      </span>
+    </span>
   );
 }

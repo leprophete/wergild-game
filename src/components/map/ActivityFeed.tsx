@@ -32,3 +32,25 @@ export function ActivityFeed({ entries }: { entries: FeedEntry[] }) {
     </div>
   );
 }
+
+/**
+ * The war's last five events, in one line under the map ("The Goblins took E-8 · 3 min ago"),
+ * newest first, separated by small fleurons; wraps on narrow screens.
+ */
+export function WarFeed({ entries, className = "" }: { entries: FeedEntry[]; className?: string }) {
+  const now = useNow(30_000);
+  if (!entries.length) return null;
+  return (
+    <ol aria-label="Latest events" className={`flex flex-col items-center gap-y-1 px-3 font-book text-[15px] leading-snug md:flex-row md:flex-wrap md:justify-center md:gap-x-4 ${className}`}>
+      {entries.slice(0, 5).map((e, i) => (
+        <li key={e.id} className={`whitespace-nowrap ${i === 0 ? "feed-new text-parchment" : "text-parchment/70"}`}>
+          {i > 0 && <span aria-hidden className="mr-4 hidden text-gold/50 md:inline">❧</span>}
+          {e.text}
+          <span className="ml-1.5 text-[13px] italic text-parchment/45" suppressHydrationWarning>
+            · {ago(now - e.at)}
+          </span>
+        </li>
+      ))}
+    </ol>
+  );
+}

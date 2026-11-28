@@ -1,7 +1,7 @@
 import rough from "roughjs";
 import type { Drawable } from "roughjs/bin/core";
 import { CONTESTED_GAP_PCT, COOLDOWN_MINUTES, GARRISON_MEDIUM, GARRISON_STRONG, GRID_H, GRID_W } from "@config/game";
-import { FACTION_BY_ID, type FactionId } from "@/lib/factions";
+import { FACTIONS, FACTION_BY_ID, type FactionId, type Hatch } from "@/lib/factions";
 import { STATIC_CELLS, cellId, isPlayable } from "./layout";
 import { WATCHTOWER_CELLS } from "./mask";
 import { inZone, rankedForces, type CellState, type GameEvent } from "./state";
@@ -308,7 +308,15 @@ export function darkShade(hex: string, k = 0.45) {
   return `rgb(${d(n >> 16)},${d((n >> 8) & 255)},${d(n & 255)})`;
 }
 
-export function buildTerritoryGeometry(cells: CellState[]): TerritoryGeometry {
+/**
+ * The map's two looks (the Art / War switch): "art" is the hand-coloured old map (watercolour
+ * bands, dotted frontiers, crests and pennants); "war" is the readable one (the illustration
+ * toned down, territories filled at 45 % with their Banner's hatching and a solid 3 px border,
+ * one flag per Banner on its fortress).
+ */
+export type MapMode = "art" | "war";
+
+export function buildTerritoryGeometry(cells: CellState[], mode: MapMode = "art"): TerritoryGeometry {
   const owners = new Array<FactionId | null>(GRID_W * GRID_H).fill(null);
   for (const c of cells) owners[c.id] = c.owner;
   const zones = computeZones(owners, isPlayable).map((z): ZoneShape => {
@@ -344,7 +352,9 @@ export function buildTerritoryGeometry(cells: CellState[]): TerritoryGeometry {
         } else drawing = false;
       }
     }
-    const marker: ZoneShape["marker"] = small
+    const marker: ZoneShape["marker"] = mode === "war"
+      ? { kind: "none", x: 0, y: 0, size: 0 }
+      : small
       ? { kind: "pennant", x: z.crest.x * CELL, y: z.crest.y * CELL, size: CELL * 0.75 }
       : z.cells.length >= CREST_MIN_CELLS
         ? {
@@ -356,7 +366,7 @@ export function buildTerritoryGeometry(cells: CellState[]): TerritoryGeometry {
         : { kind: "none", x: 0, y: 0, size: 0 };
     return { owner: z.owner, cells: z.cells.length, frontier, area, rings: small ? [] : rings, marker };
   });
-  return { key: ownersKey(cells), zones };
+  return { key: mode + ownersKey(cells), zones };
 }
 
 /** Smooth pseudo-noise in [-1, 1] along a ring, stable from one load to the next. */
@@ -385,12 +395,78 @@ function jitteredRing(P: Pt[], amp: number, seed: number): Path2D {
   return path;
 }
 
-/** Cached layer: the watercolour bands (composited with "multiply"). */
-export function drawTerritory(canvas: HTMLCanvasElement, R: number, geo: TerritoryGeometry) {
+/** War mode: territory fill opacity, and the hatching's tile (world units). */
+export const WAR_FILL_ALPHA = 0.25;
+const HATCH_TILE = 9;
+
+/** One tile of a Banner's hatching, drawn at the layer's resolution, in a darker shade. */
+function hatchPattern(ctx: CanvasRenderingContext2D, hatch: Hatch, colour: string, R: number): CanvasPattern | null {
+  const n = Math.max(2, Math.round(HATCH_TILE * R));
+  const tile = document.createElement("canvas");
+  tile.width = n;
+  tile.height = n;
+  const t = tile.getContext("2d")!;
+  // fine and light: a cue under the battles, not a texture over them
+  t.strokeStyle = darkShade(colour, 0.25);
+  t.fillStyle = darkShade(colour, 0.25);
+  t.globalAlpha = 0.32;
+  t.lineWidth = Math.max(0.6, 0.55 * R);
+  t.lineCap = "square";
+  const line = (x0: number, y0: number, x1: number, y1: number) => {
+    t.beginPath();
+    t.moveTo(x0, y0);
+    t.lineTo(x1, y1);
+    t.stroke();
+  };
+  const m = n / 2;
+  if (hatch === "vertical") line(m, 0, m, n);
+  else if (hatch === "horizontal") line(0, m, n, m);
+  else if (hatch === "cross") {
+    line(m, 0, m, n);
+    line(0, m, n, m);
+  } else if (hatch === "diagonal") {
+    // three strokes so the diagonal runs on seamlessly across tiles
+    line(-m, m, m, -m);
+    line(0, n, n, 0);
+    line(m, n + m, n + m, m);
+  } else {
+    t.beginPath();
+    t.arc(m, m, Math.max(0.6, 0.75 * R), 0, Math.PI * 2);
+    t.fill();
+  }
+  const p = ctx.createPattern(tile, "repeat");
+  p?.setTransform(new DOMMatrix().scale(1 / R));
+  return p;
+}
+
+/**
+ * Cached layer. Art: the watercolour bands (composited with "multiply"). War: each territory
+ * filled at WAR_FILL_ALPHA in its Banner's colour, its hatching over it (composited normally).
+ */
+export function drawTerritory(canvas: HTMLCanvasElement, R: number, geo: TerritoryGeometry, mode: MapMode = "art") {
   const ctx = canvas.getContext("2d")!;
   ctx.setTransform(1, 0, 0, 1, 0, 0);
   ctx.clearRect(0, 0, canvas.width, canvas.height);
   ctx.setTransform(R, 0, 0, R, 0, 0);
+  if (mode === "war") {
+    const land = landPath();
+    const patterns = new Map<FactionId, CanvasPattern | null>();
+    for (const z of geo.zones) {
+      const f = FACTION_BY_ID[z.owner];
+      if (!patterns.has(z.owner)) patterns.set(z.owner, hatchPattern(ctx, f.hatch, f.color, R));
+      ctx.save();
+      ctx.clip(land);
+      ctx.fillStyle = rgba(f.color, WAR_FILL_ALPHA);
+      ctx.fill(z.area, "evenodd");
+      const pat = patterns.get(z.owner);
+      if (pat) {
+        ctx.fillStyle = pat;
+        ctx.fill(z.area, "evenodd");
+      }
+      ctx.restore();
+    }
+    return;
+  }
   // BAND_STEPS passes of equal opacity add up to BAND_MAX_ALPHA right on the contour
   const stepAlpha = 1 - Math.pow(1 - BAND_MAX_ALPHA, 1 / BAND_STEPS);
   const land = landPath();
@@ -507,9 +583,33 @@ function drawTerritoryMarks(
   scale: number,
   crests: Partial<Record<FactionId, HTMLImageElement>>,
   pennants = true,
+  war?: { forces: Partial<Record<FactionId, number>> },
 ) {
-  if (!geo.zones.length) return;
   const px = 1 / scale;
+  if (war) {
+    // a solid 3 px border inside each territory (a 6 px stroke clipped to the zone): two Banners
+    // side by side show both their colours along the frontier
+    ctx.save();
+    ctx.lineJoin = "round";
+    ctx.lineWidth = 6 * px;
+    for (const z of geo.zones) {
+      ctx.save();
+      ctx.clip(z.area, "evenodd");
+      ctx.clip(landPath());
+      ctx.strokeStyle = FACTION_BY_ID[z.owner].color;
+      ctx.stroke(z.area);
+      ctx.restore();
+    }
+    ctx.restore();
+    // one flag per Banner, on its fortress (the base camp), as large as its army on the map
+    const most = Math.max(1, ...FACTIONS.map((f) => war.forces[f.id] ?? 0));
+    for (const f of FACTIONS) {
+      const k = Math.sqrt((war.forces[f.id] ?? 0) / most);
+      pennant(ctx, (f.base.x + 1) * CELL, (f.base.y + 1) * CELL - 4, f.color, px * (1.1 + 1.7 * k));
+    }
+    return;
+  }
+  if (!geo.zones.length) return;
   ctx.save();
   ctx.clip(landPath());
   ctx.lineCap = "round";
@@ -669,6 +769,8 @@ export interface OverlayIndex {
   /** cells matching the active filter (null when no filter is active) */
   matches: number | null;
   events: GameEvent[];
+  /** total force of each Banner on the map (war mode: the size of its fortress flag) */
+  forces: Partial<Record<FactionId, number>>;
 }
 
 /** Cells matching a filter (land only). Shared by the map veil and the "nothing here" message. */
@@ -686,8 +788,10 @@ export function buildOverlayIndex(cells: CellState[], events: GameEvent[], filte
   const contested: number[] = [];
   const garrisons: [number, number][] = [];
   const mine: number[] = [];
+  const forces: Partial<Record<FactionId, number>> = {};
   for (const c of cells) {
     if (STATIC_CELLS[c.id]?.terrain === "water") continue;
+    for (const [f, v] of Object.entries(c.forces)) forces[f as FactionId] = (forces[f as FactionId] ?? 0) + (v ?? 0);
     if (trulyContested(c)) contested.push(c.id);
     if (c.owner) {
       const level = garrisonLevel(totalOf(c));
@@ -707,7 +811,7 @@ export function buildOverlayIndex(cells: CellState[], events: GameEvent[], filte
       for (const id of keep) veil.rect(cx(id % GRID_W), cy(Math.floor(id / GRID_W)), CELL, CELL);
     }
   }
-  return { contested, garrisons, mine, veil, matches, events: active };
+  return { contested, garrisons, mine, veil, matches, events: active, forces };
 }
 
 export interface OverlayInput {
@@ -728,6 +832,9 @@ export interface OverlayInput {
   pulse?: number;
   /** false while the ambient layer draws the (rippling) pennants itself */
   pennants?: boolean;
+  mode?: MapMode;
+  /** false: the events' wax seals are drawn by the page (a DOM layer); only the capture draws them here */
+  eventSeals?: boolean;
 }
 
 const inView = (id: number, v: OverlayInput["view"]) => {
@@ -746,20 +853,43 @@ export function drawOverlay(ctx: Ctx, o: OverlayInput, t: number, only?: Set<num
   const detail = detailAt(CELL * o.scale);
   const pick = (ids: number[]) => ids.filter((i) => (only ? only.has(i) : true) && inView(i, o.view));
 
-  drawTerritoryMarks(ctx, o.territory, o.scale, o.crests, o.pennants !== false);
+  const war = o.mode === "war";
+  drawTerritoryMarks(ctx, o.territory, o.scale, o.crests, o.pennants !== false, war ? { forces: index.forces } : undefined);
+
+  // war mode: a disputed cell keeps its owner's colour (the territory layer), with a thin
+  // inner liseré of the attacker's (the strongest Banner on it that does not hold it)
+  if (war) {
+    ctx.lineWidth = 2 * px;
+    for (const id of pick(index.contested)) {
+      const c = cells[id];
+      const att = rankedForces(c).find((e) => e.faction !== c.owner);
+      if (!att) continue;
+      ctx.strokeStyle = rgba(FACTION_BY_ID[att.faction].color, 0.9);
+      ctx.strokeRect(cx(id % GRID_W) + 2.5 * px, cy(Math.floor(id / GRID_W)) + 2.5 * px, CELL - 5 * px, CELL - 5 * px);
+    }
+  }
 
   if (index.veil) {
     ctx.fillStyle = "rgba(20,18,16,0.5)";
     ctx.fill(index.veil, "evenodd");
   }
 
-  // my cells: a thin gold liseré
+  // my cells: a thin gold liseré (war: a bright gold over a dark hairline, so it never reads as
+  // the Knaves' ochre)
   const mine = pick(index.mine);
   if (mine.length) {
     ctx.beginPath();
-    ctx.strokeStyle = GOLD;
-    ctx.lineWidth = Math.max(1.3, 1.2 * px);
     for (const id of mine) ctx.rect(cx(id % GRID_W) + 1.2, cy(Math.floor(id / GRID_W)) + 1.2, CELL - 2.4, CELL - 2.4);
+    if (war) {
+      ctx.strokeStyle = "rgba(26,16,6,0.7)";
+      ctx.lineWidth = 2.6 * px;
+      ctx.stroke();
+      ctx.strokeStyle = "#F2C94C";
+      ctx.lineWidth = 1.4 * px;
+    } else {
+      ctx.strokeStyle = GOLD;
+      ctx.lineWidth = Math.max(1.3, 1.2 * px);
+    }
     ctx.stroke();
   }
 
@@ -778,7 +908,7 @@ export function drawOverlay(ctx: Ctx, o: OverlayInput, t: number, only?: Set<num
   }
 
   // medium zoom and closer: crossed swords on the cells really disputed, clear of the pennants
-  if (detail !== "overview") {
+  if (!war && detail !== "overview") {
     const size = SWORDS_PX * px;
     const markers = markerBoxes(o.territory, o.crests, px);
     for (const id of pick(index.contested)) {
@@ -827,27 +957,9 @@ export function drawOverlay(ctx: Ctx, o: OverlayInput, t: number, only?: Set<num
     ctx.strokeStyle = color;
     ctx.strokeRect(x - 1, y - 1, w + 2, h + 2);
     ctx.restore();
-    const remain = (live ? e.endsAt : e.startsAt) - now;
-    const hh = Math.floor(remain / 3_600_000);
-    const mm = Math.floor((remain % 3_600_000) / 60_000);
+    const remain = Math.max(0, (live ? e.endsAt : e.startsAt) - now);
     const name = e.type === "tithe" ? "THE TITHE · ×3" : e.type === "plague" ? "THE PLAGUE" : "THE RUSH";
-    const when = live ? `ends in ${hh}h ${mm}m` : `comes in ${hh}h ${mm}m`;
-    ctx.font = `600 10px ${fonts.cinzel}`;
-    const tw = Math.max(ctx.measureText(name).width, 70) + 14;
-    const lx = x + w / 2 - tw / 2;
-    const ly = y - 30;
-    ctx.fillStyle = "#efe4c8";
-    ctx.strokeStyle = color;
-    ctx.lineWidth = 1.2;
-    ctx.fillRect(lx, ly, tw, 26);
-    ctx.strokeRect(lx, ly, tw, 26);
-    ctx.fillStyle = e.type === "tithe" ? INK : BLOOD;
-    ctx.textAlign = "center";
-    ctx.textBaseline = "middle";
-    ctx.fillText(name, x + w / 2, ly + 9);
-    ctx.font = `italic 10px ${fonts.book}`;
-    ctx.fillStyle = INK;
-    ctx.fillText(when, x + w / 2, ly + 19);
+    if (o.eventSeals !== false) waxSeal(ctx, x + w / 2, y, px, e.type, name, `${live ? "ends in" : "comes in"} ${countdown(remain)}`, fonts);
   }
 
   // the grid: only on the hovered cell
@@ -881,6 +993,77 @@ export function drawOverlay(ctx: Ctx, o: OverlayInput, t: number, only?: Set<num
     }
     ctx.stroke();
   }
+}
+
+
+/** "3h 08m", or "12m" under an hour. */
+export const countdown = (ms: number) => {
+  const h = Math.floor(ms / 3_600_000);
+  const m = Math.floor((ms % 3_600_000) / 60_000);
+  return h > 0 ? `${h}h ${String(m).padStart(2, "0")}m` : `${m}m`;
+};
+
+/**
+ * An event's marker: a wax seal (blood red for the Plague, gold for the Tithe) pinned above its
+ * zone, with a parchment slip for the name and the countdown. Screen-sized (`px` = one screen
+ * pixel in world units), so it stays readable at every zoom.
+ */
+function waxSeal(ctx: Ctx, x: number, y: number, px: number, type: GameEvent["type"], name: string, when: string, fonts: Fonts) {
+  const wax = type === "tithe" ? "#B8892E" : BLOOD;
+  const r = 19 * px;
+  ctx.save();
+  ctx.font = `600 ${12 * px}px ${fonts.cinzel}`;
+  const nameW = ctx.measureText(name).width;
+  ctx.font = `600 ${14 * px}px ${fonts.book}`;
+  const whenW = ctx.measureText(when).width;
+  const slipW = Math.max(nameW, whenW) + 22 * px;
+  const slipH = 40 * px;
+  const cy0 = y - 30 * px;
+  const sx = x - r * 0.4;
+  // the slip, tucked under the seal
+  ctx.fillStyle = "#efe4c8";
+  ctx.strokeStyle = wax;
+  ctx.lineWidth = 1.4 * px;
+  ctx.shadowColor = "rgba(0,0,0,0.45)";
+  ctx.shadowBlur = 6 * px;
+  ctx.fillRect(sx, cy0 - slipH / 2, slipW + r * 0.6, slipH);
+  ctx.shadowBlur = 0;
+  ctx.strokeRect(sx, cy0 - slipH / 2, slipW + r * 0.6, slipH);
+  ctx.textAlign = "left";
+  ctx.textBaseline = "middle";
+  ctx.fillStyle = type === "tithe" ? INK : BLOOD;
+  ctx.font = `600 ${12 * px}px ${fonts.cinzel}`;
+  ctx.fillText(name, sx + r * 0.6 + 12 * px, cy0 - 9 * px);
+  ctx.fillStyle = INK;
+  ctx.font = `600 ${14 * px}px ${fonts.book}`;
+  ctx.fillText(when, sx + r * 0.6 + 12 * px, cy0 + 9 * px);
+  // the seal: an uneven disc of wax, a pressed ring, the event's mark
+  const cxs = x - r * 0.4 - r * 0.15;
+  ctx.beginPath();
+  for (let i = 0; i <= 24; i++) {
+    const a = (i / 24) * Math.PI * 2;
+    const rr = r * (1 + 0.07 * Math.sin(a * 5 + 1.3) + 0.04 * Math.sin(a * 11));
+    const px0 = cxs + Math.cos(a) * rr;
+    const py0 = cy0 + Math.sin(a) * rr;
+    if (i) ctx.lineTo(px0, py0);
+    else ctx.moveTo(px0, py0);
+  }
+  ctx.closePath();
+  ctx.fillStyle = wax;
+  ctx.shadowColor = "rgba(0,0,0,0.5)";
+  ctx.shadowBlur = 5 * px;
+  ctx.fill();
+  ctx.shadowBlur = 0;
+  ctx.strokeStyle = "rgba(0,0,0,0.35)";
+  ctx.lineWidth = 1 * px;
+  ctx.beginPath();
+  ctx.arc(cxs, cy0, r * 0.68, 0, Math.PI * 2);
+  ctx.stroke();
+  ctx.fillStyle = "rgba(255,240,210,0.88)";
+  ctx.textAlign = "center";
+  ctx.font = `700 ${17 * px}px ${fonts.cinzel}`;
+  ctx.fillText(type === "tithe" ? "×3" : type === "plague" ? "☠" : "R", cxs, cy0 + 1 * px);
+  ctx.restore();
 }
 
 // ---------------------------------------------------------------------------

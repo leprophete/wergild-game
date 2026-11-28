@@ -1,7 +1,7 @@
 import { WORLD_H, WORLD_W } from "./render";
 
 /**
- * The map illustration as a small pyramid (scripts/gen-map-images.mjs):
+ * The map illustration as a small pyramid (scripts/gen-map-images.mjs; the War copy by gen-war-images.mjs):
  *   1x  — whole image, ~1586 px wide (overview, phones)
  *   2x  — whole image, ~3172 px wide (medium zoom)
  *   4x  — the 6344 px master cut into 1024 px tiles, fetched only when zoomed in,
@@ -39,48 +39,91 @@ function load(src: string): Promise<HTMLImageElement | null> {
   });
 }
 
-export class WorldImagery {
-  private l1: HTMLImageElement | null = null;
-  private l2: HTMLImageElement | null = null;
+/** One pyramid: the plain illustration ("") or the War mode's toned one ("-war"). */
+class Pyramid {
+  l1: HTMLImageElement | null = null;
+  private l1Loading: Promise<boolean> | null = null;
+  l2: HTMLImageElement | null = null;
   private l2Loading = false;
   private tiles = new Map<number, HTMLImageElement | "loading" | "failed">();
 
-  /** Called when a better level or a tile arrives: the caller repaints. */
-  constructor(private onUpdate: () => void) {}
+  constructor(
+    private tag: "" | "-war",
+    private onUpdate: () => void,
+  ) {}
 
-  /** Resolves once the overview level is ready to draw. */
-  async init(): Promise<boolean> {
-    this.l1 = await load("/map/world@1x.webp");
-    return !!this.l1;
+  loadOverview(): Promise<boolean> {
+    this.l1Loading ??= load(`/map/world${this.tag}@1x.webp`).then((img) => {
+      this.l1 = img;
+      return !!img;
+    });
+    return this.l1Loading;
   }
 
-  /** Starts loading the medium level ahead of time (desktop). */
   prefetchMedium() {
     if (this.l2 || this.l2Loading) return;
     this.l2Loading = true;
-    void load("/map/world@2x.webp").then((img) => {
+    void load(`/map/world${this.tag}@2x.webp`).then((img) => {
       this.l2 = img;
       this.l2Loading = false;
       if (img) this.onUpdate();
     });
   }
 
-  private tile(c: number, r: number): HTMLImageElement | null {
+  tile(c: number, r: number): HTMLImageElement | null {
     const key = r * COLS + c;
     const t = this.tiles.get(key);
     if (t instanceof HTMLImageElement) return t;
     if (!t) {
       this.tiles.set(key, "loading");
-      void load(`/map/tiles/4x/${c}_${r}.webp`).then((img) => {
+      void load(`/map/tiles${this.tag}/4x/${c}_${r}.webp`).then((img) => {
         this.tiles.set(key, img ?? "failed");
         if (img) this.onUpdate();
       });
     }
     return null;
   }
+}
 
-  /** Draws the part of the map inside `view` (world units). `devPxPerUnit` = device pixels per world unit. */
-  draw(ctx: CanvasRenderingContext2D, view: WorldRect, devPxPerUnit: number) {
+/**
+ * Two pyramids: the Art mode's illustration and the War mode's, toned once by
+ * scripts/gen-war-images.mjs (never filtered live). The one not on screen loads in the
+ * background, so the Art / War switch never waits.
+ */
+export class WorldImagery {
+  private art: Pyramid;
+  private war: Pyramid;
+
+  /** Called when a better level or a tile arrives: the caller repaints. */
+  constructor(private onUpdate: () => void) {
+    this.art = new Pyramid("", onUpdate);
+    this.war = new Pyramid("-war", onUpdate);
+  }
+
+  /** Resolves once the overview level of `first` is ready to draw; the other follows. */
+  async init(first: "art" | "war" = "art"): Promise<boolean> {
+    const [a, b] = first === "war" ? [this.war, this.art] : [this.art, this.war];
+    const ok = await a.loadOverview();
+    void b.loadOverview().then((got) => got && this.onUpdate());
+    return ok;
+  }
+
+  /** Starts loading the medium level ahead of time (desktop). */
+  prefetchMedium(war = false) {
+    (war ? this.war : this.art).prefetchMedium();
+  }
+
+  /** Is the toned (War) illustration ready? Until then the caller tones the plain one itself. */
+  hasWar() {
+    return !!this.war.l1;
+  }
+
+  /**
+   * Draws the part of the map inside `view` (world units). `devPxPerUnit` = device pixels per
+   * world unit. `war`: the toned illustration (falls back to the plain one while it loads).
+   */
+  draw(ctx: CanvasRenderingContext2D, view: WorldRect, devPxPerUnit: number, war = false) {
+    const set = war && this.war.l1 ? this.war : this.art;
     const x0 = Math.max(0, view.x0);
     const y0 = Math.max(0, view.y0);
     const x1 = Math.min(WORLD_W, view.x1);
@@ -89,9 +132,9 @@ export class WorldImagery {
 
     const wantL2 = devPxPerUnit > LEVEL_RES.l1 * STRETCH;
     const wantTiles = devPxPerUnit > LEVEL_RES.l2 * STRETCH;
-    if (wantL2) this.prefetchMedium();
+    if (wantL2) set.prefetchMedium();
 
-    const base = wantL2 && this.l2 ? this.l2 : this.l1;
+    const base = wantL2 && set.l2 ? set.l2 : set.l1;
     if (base) {
       const k = base.naturalWidth / WORLD_W;
       const kh = base.naturalHeight / WORLD_H;
@@ -114,7 +157,7 @@ export class WorldImagery {
     const r1 = Math.min(ROWS - 1, Math.floor((y1 * kv) / TILE));
     for (let r = r0; r <= r1; r++) {
       for (let c = c0; c <= c1; c++) {
-        const img = this.tile(c, r);
+        const img = set.tile(c, r);
         if (!img) continue;
         ctx.drawImage(img, (c * TILE) / ku, (r * TILE) / kv, img.naturalWidth / ku, img.naturalHeight / kv);
       }

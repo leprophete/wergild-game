@@ -10,11 +10,6 @@
   --color-ink: #2a1f14;
   --color-gold: #c9a24b;
   --color-blood: #8e1b1b;
-  --color-goblins: #7fa83a;
-  --color-changelings: #6fa9c8;
-  --color-knaves: #7a2e3b;
-  --color-unburied: #6b6f80;
-  --color-wretches: #c4502f;
 }
 @theme inline {
   /* two families only: Cinzel (titles, labels) and EB Garamond (everything else, figures included) */
@@ -1047,4 +1042,162 @@ html[data-turn="fade"]::view-transition-new(root) {
   .plate-action {
     max-width: 320px;
   }
+}
+
+/* An event's wax seal and slip, on the map frame's edge (MapCanvas EventSeal) */
+.event-seal {
+  position: relative;
+  z-index: 1;
+  display: grid;
+  place-items: center;
+  width: 44px;
+  height: 44px;
+  border-radius: 47% 53% 50% 50% / 52% 48% 54% 46%;
+  background: radial-gradient(circle at 38% 32%, #c0392b, #8e1b1b 62%, #5e1010);
+  box-shadow: inset 0 0 0 5px rgba(0, 0, 0, 0.18), inset 0 0 0 6px rgba(255, 220, 200, 0.18);
+  color: rgba(255, 238, 215, 0.92);
+  font: 700 19px/1 var(--font-display);
+}
+.event-seal-gold {
+  background: radial-gradient(circle at 38% 32%, #e2b553, #b8892e 62%, #7d5a18);
+  color: #3a2608;
+  font-size: 15px;
+}
+
+/* War mode, the battles (MapCanvas). Nothing here animates a filter: the fronts' glow is a
+   static stroke whose layer only breathes in opacity (the compositor's job); the embers are drawn
+   by the ambient canvas. The whole layer fades with the Art / War switch, and every animation
+   pauses while the map is off screen or the tab hidden ([data-paused]). */
+.war-layer {
+  transition: opacity 300ms ease;
+}
+.war-layer[data-war="0"] {
+  opacity: 0;
+  visibility: hidden;
+  transition: opacity 300ms ease, visibility 0s 300ms;
+}
+.front-glow-layer {
+  animation: front-breathe 3.2s ease-in-out infinite;
+  will-change: opacity;
+}
+@keyframes front-breathe {
+  0%,
+  100% {
+    opacity: 0.55;
+  }
+  50% {
+    opacity: 1;
+  }
+}
+[data-paused="1"] *,
+.war-layer[data-war="0"] * {
+  animation-play-state: paused !important;
+}
+/* one small seal per battle, on its front: crossed swords and a 40 px tug of war under it; name
+   and % on hover (constant size on screen: scaled back by the zoom, --s) */
+.battle-pin,
+.event-mark {
+  position: absolute;
+  translate: -50% -50%;
+  scale: calc(1 / var(--s, 1));
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  cursor: pointer;
+}
+.battle-seal {
+  display: grid;
+  place-items: center;
+  width: 26px;
+  height: 26px;
+  border-radius: 50%;
+  background: radial-gradient(circle at 38% 32%, #b23a2a, #7a1a12 65%, #4d0f0a);
+  box-shadow: 0 0 0 1.5px #2a1a0e, 0 2px 4px rgba(0, 0, 0, 0.55);
+}
+.battle-bar {
+  display: flex;
+  width: 40px;
+  height: 5px;
+  margin-top: 3px;
+  overflow: hidden;
+  border: 1px solid rgba(26, 13, 5, 0.85);
+}
+.battle-pin:hover .battle-seal,
+.battle-pin:focus-visible .battle-seal,
+.battle-pin[aria-pressed="true"] .battle-seal {
+  box-shadow: 0 0 0 2px #ffb347, 0 2px 6px rgba(0, 0, 0, 0.6);
+}
+/* the events' marks on their zones: the wax seal, smaller */
+.event-mark .event-seal {
+  width: 26px;
+  height: 26px;
+  font-size: 13px;
+  box-shadow: 0 0 0 1.5px rgba(26, 13, 5, 0.8), 0 2px 4px rgba(0, 0, 0, 0.5);
+}
+.event-mark .event-seal-gold {
+  font-size: 11px;
+}
+/* the hover note of a battle or an event: parchment, above the seal */
+.map-tip {
+  position: absolute;
+  bottom: calc(100% + 6px);
+  left: 50%;
+  translate: -50% 0;
+  display: none;
+  padding: 3px 8px 4px;
+  white-space: nowrap;
+  text-align: center;
+  color: #2a1f14;
+  background: #efe4c8;
+  border: 1px solid #8e1b1b;
+  box-shadow: 0 3px 8px rgba(0, 0, 0, 0.5);
+  pointer-events: none;
+  z-index: 2;
+}
+.battle-pin:hover .map-tip,
+.battle-pin:focus-visible .map-tip,
+.event-mark:hover .map-tip,
+.event-mark:focus-visible .map-tip {
+  display: block;
+}
+@media (prefers-reduced-motion: reduce) {
+  .front-glow-layer {
+    animation: none;
+    opacity: 0.8;
+  }
+  .war-layer,
+  .war-layer[data-war="0"] {
+    transition: none;
+  }
+}
+
+/* My Army under the Champion: the same ledger, a size smaller */
+.ledger-compact .ledger-label { font-size: 13px; }
+.ledger-compact .ledger-value { font-size: 15px; }
+.ledger-compact .ledger-hint { font-size: 12px; }
+
+/* the Champion goes up a rank: a gold flash, once */
+.champion-flash::after {
+  content: "";
+  position: absolute;
+  inset: -18px;
+  border-radius: 50%;
+  background: radial-gradient(circle, rgba(255, 226, 140, 0.95), rgba(201, 162, 39, 0.45) 45%, transparent 70%);
+  animation: champion-flash 1.4s ease-out forwards;
+  pointer-events: none;
+}
+.champion-flash > svg { animation: champion-rise 1.4s ease-out; }
+@keyframes champion-flash {
+  0% { opacity: 0; transform: scale(0.6); }
+  20% { opacity: 1; transform: scale(1.05); }
+  100% { opacity: 0; transform: scale(1.25); }
+}
+@keyframes champion-rise {
+  0% { transform: scale(1); }
+  25% { transform: scale(1.08); filter: brightness(1.35); }
+  100% { transform: scale(1); }
+}
+@media (prefers-reduced-motion: reduce) {
+  .champion-flash::after { animation-duration: 0.01s; }
+  .champion-flash > svg { animation: none; }
 }

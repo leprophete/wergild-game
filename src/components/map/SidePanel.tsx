@@ -19,6 +19,7 @@ import {
 } from "@/lib/map/state";
 import { inZone } from "@/lib/map/state";
 import { deployBlocker, maxDeployable } from "@/lib/map/demoActions";
+import { Champion } from "./Champion";
 
 const fmt = (n: number) => n.toLocaleString("en-US");
 
@@ -54,7 +55,8 @@ export function MyArmy({ player, deployed }: { player: PlayerState; deployed: nu
           </div>
         </div>
       </div>
-      <div className="mt-3">
+      <Champion player={player} />
+      <div className="ledger-compact mt-3">
         <Row label="Total force" value={fmt(force)} hint={`${fmt(player.soldiers)} soldiers × ${mult.toFixed(2)}`} />
         <Row label="Reserve" value={fmt(force - deployed)} hint={`${fmt(deployed)} deployed`} />
         <Row label="Seniority" value={`${player.ageDays} days`} hint={`×2 at ${VETERAN_MAX_DAYS} days`} />

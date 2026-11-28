@@ -18,6 +18,8 @@ export interface MapPayload {
   hours?: [number, number[]][];
   /** latest cells.captured_at of the season (ms): the war strip's "last battle"; null if none yet */
   lastBattleAt?: number | null;
+  /** cells taken in the last hour, oldest first: [localCellId, new owner index, captured_at (ms)] (war mode: arrows, replay) */
+  recent?: [number, number, number][];
   generatedAt: number;
 }
 
@@ -46,8 +48,8 @@ export async function loadMapPayload(sb: SupabaseClient): Promise<MapPayload | n
   if (!season) return null;
 
   const [cells, strengths, events, ticks, battle] = await Promise.all([
-    fetchAll<{ id: number; x: number; y: number; owner_faction_id: string | null; contested: boolean }>((a, b) =>
-      sb.from("cells").select("id, x, y, owner_faction_id, contested").eq("season_id", season.id).order("id").range(a, b),
+    fetchAll<{ id: number; x: number; y: number; owner_faction_id: string | null; contested: boolean; captured_at: string | null }>((a, b) =>
+      sb.from("cells").select("id, x, y, owner_faction_id, contested, captured_at").eq("season_id", season.id).order("id").range(a, b),
     ),
     fetchAll<{ cell_id: number; faction_id: string; force: number }>((a, b) =>
       sb.rpc("map_strengths", { p_season_id: season.id }).order("cell_id").range(a, b),
@@ -77,11 +79,16 @@ export async function loadMapPayload(sb: SupabaseClient): Promise<MapPayload | n
 
   const localOf = new Map<number, number>();
   const outCells: [number, 0 | 1][] = [];
+  const recent: [number, number, number][] = [];
+  const hourAgo = Date.now() - 3_600_000;
   for (const c of cells) {
     const local = c.y * GRID_W + c.x;
     localOf.set(c.id, local);
     outCells[local] = [fIndex(c.owner_faction_id), c.contested ? 1 : 0];
+    const at = c.captured_at ? Date.parse(c.captured_at) : 0;
+    if (at > hourAgo && c.owner_faction_id) recent.push([local, fIndex(c.owner_faction_id), at]);
   }
+  recent.sort((a, b) => a[2] - b[2]);
   const scores = Object.fromEntries(FACTION_IDS.map((f) => [f, 0])) as Record<FactionId, number>;
   const lastHour = Object.fromEntries(FACTION_IDS.map((f) => [f, 0])) as Record<FactionId, number>;
   const latest = ticks.reduce((m, t) => (t.hour > m ? t.hour : m), "");
@@ -126,6 +133,7 @@ export async function loadMapPayload(sb: SupabaseClient): Promise<MapPayload | n
     scores,
     lastHour,
     lastBattleAt: lastBattle ? Date.parse(lastBattle) : null,
+    recent,
     generatedAt: Date.now(),
   };
 }

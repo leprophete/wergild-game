@@ -22,6 +22,8 @@ export interface MeResponse {
   cellsHeld: number;
   renown: number;
   badges: string[];
+  /** the largest holder of my Banner (by balance, excluded wallets aside): the Champion is King */
+  king: boolean;
 }
 
 /** GET /api/factions */

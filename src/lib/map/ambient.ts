@@ -31,7 +31,12 @@ export interface AmbientHost {
   night(): number;
   /** campfires: world positions (a few of the cells holding the most soldiers) */
   fires(): { x: number; y: number }[];
+  /** War mode: points along the battles' front lines (world units), where embers rise */
+  fronts?(): [number, number][][];
 }
+
+/** Embers over the fronts: never more than this many in all, whatever the number of battles. */
+const MAX_EMBERS = 30;
 
 /** Slow things (smoke, mist, glints, pennants) at 15 frames a second; the score sheen at 30. */
 const SLOW_FPS = 15;
@@ -533,6 +538,27 @@ export class Ambient {
         ctx.drawImage(sp.candle, ex - s / 2, ey - rise - s / 2, s, s);
       }
       ctx.globalCompositeOperation = "source-over";
+
+      // embers over the battles' front lines: MAX_EMBERS at most, shared out, a function of the
+      // clock (no state); same sprite as the candles
+      const fronts = this.host.fronts?.() ?? [];
+      if (fronts.length) {
+        const per = Math.floor(MAX_EMBERS / fronts.length);
+        ctx.globalCompositeOperation = "lighter";
+        for (const [b, line] of fronts.entries()) {
+          if (!line.length) continue;
+          for (let k = 0; k < per; k++) {
+            const [x, y] = line[Math.floor(hash(b, k) * line.length)];
+            if (!seen(x, y, 30)) continue;
+            const age = (t * (0.35 + 0.2 * hash(k, b + 9)) + hash(k, b)) % 1;
+            const sz = 5 - 2.5 * age;
+            ctx.globalAlpha = 0.9 * clamp01(age / 0.12) * (1 - age);
+            ctx.drawImage(sp.candle, x + age * 4 + Math.sin(age * 6 + k) * 2 - sz / 2, y - age * 22 - sz / 2, sz, sz);
+          }
+        }
+        ctx.globalAlpha = 1;
+        ctx.globalCompositeOperation = "source-over";
+      }
 
       // campfires on a few of the strongest cells: brighter at night
       const night = this.host.night() / 0.35;
