@@ -21,6 +21,8 @@ export interface MapPayload {
   /** cells taken in the last hour, oldest first: [localCellId, new owner index, captured_at (ms)] (war mode: arrows, replay) */
   recent?: [number, number, number][];
   generatedAt: number;
+  /** no season is running: this is the demo season's final map (Season 0), read only */
+  frozen?: boolean;
 }
 
 const PAGE = 1000; // PostgREST max rows per request
@@ -37,15 +39,31 @@ export async function fetchAll<T>(page: (from: number, to: number) => PromiseLik
 
 const fIndex = (f: string | null) => (f ? FACTION_IDS.indexOf(f as FactionId) : -1);
 
-/** Reads the active season's public map. Works with the publishable key (RLS: public read). */
+/**
+ * Reads the active season's public map. Works with the publishable key (RLS: public read).
+ * With no season running, the demo season's final map (Season 0, as the knell left it), marked
+ * frozen: the map is never empty. Null only if there is neither.
+ */
 export async function loadMapPayload(sb: SupabaseClient): Promise<MapPayload | null> {
-  const { data: season, error: sErr } = await sb
+  const { data: active, error: sErr } = await sb
     .from("seasons")
     .select("id, number, name, starts_at, ends_at")
     .eq("status", "active")
     .maybeSingle();
   if (sErr) throw sErr;
+  let season = active;
+  if (!season) {
+    const { data: demo, error: dErr } = await sb
+      .from("seasons")
+      .select("id, number, name, starts_at, ends_at")
+      .eq("number", 0)
+      .eq("status", "ended")
+      .maybeSingle();
+    if (dErr) throw dErr;
+    season = demo;
+  }
   if (!season) return null;
+  const frozen = !active;
 
   const [cells, strengths, events, ticks, battle] = await Promise.all([
     fetchAll<{ id: number; x: number; y: number; owner_faction_id: string | null; contested: boolean; captured_at: string | null }>((a, b) =>
@@ -140,6 +158,7 @@ export async function loadMapPayload(sb: SupabaseClient): Promise<MapPayload | n
     lastBattleAt: lastBattle ? Date.parse(lastBattle) : null,
     recent,
     generatedAt: Date.now(),
+    ...(frozen ? { frozen: true } : {}),
   };
 }
 

@@ -29,6 +29,7 @@ import { play } from "@/lib/sound";
 import { MiniBanners, TopBar } from "./TopBar";
 import { WarCouncil } from "./WarCouncil";
 import { MonkBox } from "./MonkBox";
+import { DemoBanner } from "./DemoBanner";
 import { CellPanel, ChooseBannerCard, HomelandCard, MyArmy, SpectatorCard } from "./SidePanel";
 import { useSession } from "@/components/wallet/SessionProvider";
 import { WarFeed } from "./ActivityFeed";
@@ -58,6 +59,8 @@ interface World {
   lastBattleAt?: number | null;
   /** live only: cells taken in the last hour, read from the server (war mode: arrows, replay) */
   recent?: Capture[];
+  /** no season running: the demo season's final map, read only (no account, no action) */
+  frozen?: boolean;
 }
 
 /** Live data from Supabase; demo data when Supabase isn't configured or with ?demo in the URL. */
@@ -161,6 +164,7 @@ function useWorld() {
       player: null,
       lastBattleAt: payload.lastBattleAt ?? null,
       recent: (payload.recent ?? []).map(([cell, f, at]) => ({ at, faction: FACTION_IDS[f], cell })),
+      frozen: !!payload.frozen,
     }));
   }, [demo, payload]);
 
@@ -258,7 +262,9 @@ export default function MapClient() {
     } catch {}
   };
   const [drawerOpen, setDrawerOpen] = useState(false);
-  const live = world?.mode === "live";
+  // the frozen demo map is read from the server but is not the live war: no account, no action
+  const frozen = !!world?.frozen;
+  const live = world?.mode === "live" && !frozen;
   const account = live && session.status === "signed-in" ? session.me : null;
 
   // Every live map update may concern me too (a sale trimmed by the webhook, an action from
@@ -582,6 +588,8 @@ export default function MapClient() {
   const footnote =
     world.mode === "demo"
       ? "Demo data · generated locally."
+      : frozen
+        ? "Demo · the final map of the demo season, read only. Season I begins at launch."
       : `Live · ${seasonLabel(season.number)} · updates in real time${status === "offline" ? " (reconnecting…)" : ""}.`;
   const chronicle = buildChronicle({
     captures: world.captures,
@@ -633,6 +641,7 @@ export default function MapClient() {
     // map: it scrolls inside). Under 1280 px the panel goes under the map. Then the War Council.
     <div className="leather-bg relative flex min-h-dvh flex-col text-parchment">
       <div className="leather-vignette" aria-hidden />
+      {frozen && <DemoBanner />}
       <TopBar season={season} />
 
       {/* row 2: the banner bar, which is the ranking (the full one: /ranking) */}
