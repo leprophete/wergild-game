@@ -4,14 +4,11 @@ import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { useEffect, useState } from "react";
 
+/** The header menu: the four places a player goes. The others are in the footer (ChapelFooter). */
 export const NAV = [
   ["/map", "The Map"],
-  ["/join", "The Banners"],
-  ["/ranking", "The Ranking"],
-  ["/archive", "The Archive"],
-  ["/chronicle", "The Chronicle"],
   ["/rules", "The Rules"],
-  ["/tithe", "The Tithe"],
+  ["/chronicle", "The Chronicle"],
   ["/me", "My Shield"],
 ] as const;
 

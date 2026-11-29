@@ -3,7 +3,7 @@
 import { shownSeason } from "@/lib/season";
 import Link from "next/link";
 import { useEffect, useRef, useState } from "react";
-import { BUY_URL, TOKENS_PER_SOLDIER } from "@config/game";
+import { TOKENS_PER_SOLDIER } from "@config/game";
 import { FACTIONS } from "@/lib/factions";
 import type { MapPayload } from "@/lib/map/remote";
 import { useLiveMap } from "@/lib/map/useLiveMap";
@@ -12,6 +12,7 @@ import { supabaseConfigured } from "@/lib/supabase/client";
 import { SeasonClock } from "@/components/map/TopBar";
 import { Conquer, RaiseArmy } from "@/components/Engravings";
 import { Divider } from "@/components/Ornaments";
+import Hero from "@/components/home/Hero";
 import { duckMusic, unduckMusic } from "@/lib/audio/music";
 
 /* eslint-disable @next/next/no-img-element */
@@ -142,30 +143,16 @@ export default function HomeClient() {
   const season = payload?.season ?? null;
 
   return (
-    <div className="-mt-2">
-      {/* the hook: the whole game in one line, readable before any scroll */}
-      <h1 className="mx-auto mb-6 max-w-3xl text-balance text-center font-book text-[clamp(20px,3.4vw,30px)] leading-snug text-[#f3e6c8]">
-        Hold $WERGILD. Every {TOKENS_PER_SOLDIER.toLocaleString("en-US")} tokens is a soldier. Choose a Banner. Conquer the map.
-      </h1>
-      <Grimoire payload={payload} />
+    <div>
+      {/* the first screen: the token in five seconds */}
+      <Hero payload={payload} />
 
+      {/* below the fold: the grimoire, the season clock, the prologue */}
+      <Grimoire payload={payload} />
       <div className="mt-8 flex flex-col items-center gap-5 text-center">
         <p className="font-book text-lg text-parchment/80" suppressHydrationWarning>
           <SeasonClock season={season ? shownSeason(season) : null} label="long" labelClass="font-display text-xs tracking-[0.25em] text-gold/80" />
         </p>
-        <div className="flex flex-wrap justify-center gap-3">
-          <Link href="/map" className="min-w-[140px] rounded-md bg-gold px-6 py-2.5 text-center font-semibold text-charcoal hover:brightness-110">
-            Play
-          </Link>
-          <a
-            href={BUY_URL}
-            target="_blank"
-            rel="noopener noreferrer"
-            className="min-w-[140px] rounded-md border border-gold/60 px-6 py-2.5 text-center font-semibold text-gold hover:bg-gold/10"
-          >
-            Buy $WERGILD ↗
-          </a>
-        </div>
         <PrologueFilm />
       </div>
 
@@ -201,17 +188,6 @@ export default function HomeClient() {
       </section>
 
       <footer className="mx-auto mt-14 max-w-2xl text-center text-xs leading-relaxed text-parchment/45">
-        <nav className="mb-3 flex flex-wrap justify-center gap-x-5 gap-y-1 text-sm text-parchment/70">
-          <Link href="/rules" className="hover:text-parchment">
-            The Rules
-          </Link>
-          <Link href="/ranking" className="hover:text-parchment">
-            The Ranking
-          </Link>
-          <Link href="/archive" className="hover:text-parchment">
-            The Archive
-          </Link>
-        </nav>
         $WERGILD is a memecoin. It has no guaranteed value and no promise of gain; you can lose everything you put in.
         The game gives no money reward. <Link href="/rules#risks" className="underline hover:text-parchment">Read the risks.</Link>
       </footer>
