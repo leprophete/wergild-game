@@ -1,5 +1,5 @@
 import "server-only";
-import { DIMINISHING_COEF, DIMINISHING_THRESHOLD, TOKENS_PER_SOLDIER, TOKEN_DECIMALS, VETERAN_MAX_DAYS } from "@config/game";
+import { DIMINISHING_THRESHOLD, EXCLUDED_WALLETS, TOKENS_PER_SOLDIER, TOKEN_DECIMALS, VETERAN_MAX_DAYS } from "@config/game";
 import { getAdminSupabase } from "@/lib/supabase/admin";
 import { fetchTokenBalance } from "./balance";
 
@@ -19,6 +19,12 @@ export interface SyncResult {
  * Returns null if the wallet is not a player.
  */
 export async function syncWallet(wallet: string): Promise<SyncResult | null> {
+  // Rule 10: a wallet listed in config/game.ts EXCLUDED_WALLETS is excluded in the database
+  // (soldiers sent home, force 0) before anything else
+  if (EXCLUDED_WALLETS.includes(wallet)) {
+    const { error: exErr } = await getAdminSupabase().rpc("admin_set_excluded", { p_wallet: wallet, p_excluded: true });
+    if (exErr) throw exErr;
+  }
   const balance = await fetchTokenBalance(wallet);
   const { data, error } = await getAdminSupabase().rpc("apply_balance", {
     p_wallet: wallet,
@@ -26,7 +32,6 @@ export async function syncWallet(wallet: string): Promise<SyncResult | null> {
     p_units_per_soldier: UNITS_PER_SOLDIER,
     p_veteran_days: VETERAN_MAX_DAYS,
     p_dim_threshold: DIMINISHING_THRESHOLD,
-    p_dim_coef: DIMINISHING_COEF,
   });
   if (error) throw error;
   const row = Array.isArray(data) ? data[0] : data;

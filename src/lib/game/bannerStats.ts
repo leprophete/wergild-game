@@ -18,8 +18,8 @@ export function summarize(ticks: { faction_id: string; points: number; hour: str
     if (!FACTION_IDS.includes(t.faction_id as FactionId)) continue;
     let row = byHour.get(t.hour);
     if (!row) byHour.set(t.hour, (row = zero()));
-    row[t.faction_id as FactionId] = t.points;
-    totals[t.faction_id as FactionId] += t.points;
+    row[t.faction_id as FactionId] = Number(t.points);
+    totals[t.faction_id as FactionId] += Number(t.points);
   }
   const history: HourRow[] = [...byHour.entries()]
     .map(([hour, points]) => ({ hour: Date.parse(hour), points }))
@@ -28,9 +28,9 @@ export function summarize(ticks: { faction_id: string; points: number; hour: str
   return {
     history,
     totals,
-    points: totals[id],
+    points: Math.round(totals[id]),
     rank: ranked.indexOf(id) + 1,
-    lastHour: history.length ? history[history.length - 1].points[id] : 0,
+    lastHour: history.length ? Math.round(history[history.length - 1].points[id] * 10) / 10 : 0,
   };
 }
 

@@ -3,7 +3,7 @@ import type { Metadata } from "next";
 import Link from "next/link";
 import PageShell from "@/components/PageShell";
 import { Divider, Lore } from "@/components/Ornaments";
-import { Countdown } from "@/components/map/TopBar";
+import { SeasonClock } from "@/components/map/TopBar";
 import { SealedScroll } from "@/components/chronicle/SealedScroll";
 import { ChronicleSeason } from "@/components/chronicle/ChronicleSeason";
 import { FACTIONS, FACTION_BY_ID, type FactionId } from "@/lib/factions";
@@ -12,6 +12,7 @@ import { getServerReadSupabase } from "@/lib/supabase/client";
 import { getAdminSupabase } from "@/lib/supabase/admin";
 import { getSessionWallet } from "@/lib/auth/session";
 import { roman } from "@/lib/roman";
+import { archiveSeasonLabel, shownSeason } from "@/lib/season";
 
 export const metadata: Metadata = { title: "The Chronicles — $WERGILD" };
 // "Your chronicle" depends on who is signed in
@@ -74,9 +75,18 @@ export default async function ArchivePage() {
     }
   }
 
-  // Hall of Fame
+  // before launch, the season the database runs is still the demo (shownSeason): never "Season I"
+  const shown = current ? shownSeason(current) : null;
+
+  // Hall of Fame: the Banners ranked by victories, the latest winner first among equals
   const wins = Object.fromEntries(FACTIONS.map((f) => [f.id, 0])) as Record<FactionId, number>;
-  for (const s of seasons) if (s.winner) wins[s.winner]++;
+  const lastWin = Object.fromEntries(FACTIONS.map((f) => [f.id, -1])) as Record<FactionId, number>;
+  for (const s of seasons)
+    if (s.winner) {
+      wins[s.winner]++;
+      lastWin[s.winner] = Math.max(lastWin[s.winner], s.number);
+    }
+  const hall = [...FACTIONS].sort((a, b) => wins[b.id] - wins[a.id] || lastWin[b.id] - lastWin[a.id]);
   const highest = seasons
     .filter((s) => s.winner)
     .map((s) => ({ s, pts: s.scores[s.winner!] ?? 0 }))
@@ -105,13 +115,13 @@ export default async function ArchivePage() {
             <SealedScroll className="opacity-95 drop-shadow-[0_10px_18px_rgba(0,0,0,0.6)]" />
             <div className="mt-2 text-center">
               <h2 className="font-display text-lg tracking-[0.16em] text-gold">
-                SEASON {roman(current.number)} — <span className="font-book italic tracking-normal">still being written</span>
+                {archiveSeasonLabel(shown!.number).toUpperCase()} — <span className="font-book italic tracking-normal">still being written</span>
               </h2>
-              <p className="font-book text-lg italic text-parchment/80">{current.name}</p>
+              <p className="font-book text-lg italic text-parchment/80">{shown!.name}</p>
               <p className="mt-2 font-book text-sm text-parchment/75" suppressHydrationWarning>
-                <span className="font-display text-xs tracking-[0.25em] text-gold/80">THE KNELL IN </span>
+                {shown!.open && <span className="font-display text-xs tracking-[0.25em] text-gold/80">THE KNELL IN </span>}
                 <span className="text-lg text-parchment">
-                  <Countdown endsAt={current.endsAt} />
+                  <SeasonClock season={{ open: shown!.open, endsAt: current.endsAt }} />
                 </span>
               </p>
               {current.leader ? (
@@ -152,7 +162,7 @@ export default async function ArchivePage() {
           <div className="relative mx-auto mt-4 max-w-3xl">
             <div className="absolute inset-x-0 top-0 h-[4px] rounded-full bg-gradient-to-r from-transparent via-gold/80 to-transparent" />
             <ol className="flex flex-wrap justify-around gap-y-6 pt-1">
-              {FACTIONS.map((f, i) => (
+              {hall.map((f, i) => (
                 <li key={f.id} className="flex w-[18%] min-w-[96px] flex-col items-center">
                   <Link href={`/banner/${f.id}`} className="banner-sway block" style={{ animationDelay: `${-i * 0.9}s` }}>
                     <img src={f.banner} alt={f.name} className={`h-36 w-auto drop-shadow-[0_6px_10px_rgba(0,0,0,0.6)] sm:h-44 ${wins[f.id] ? "" : "opacity-60 grayscale-[40%]"}`} />
@@ -171,7 +181,7 @@ export default async function ArchivePage() {
               {highest ? (
                 <div className="mt-1 text-parchment/90">
                   {FACTION_BY_ID[highest.s.winner!].name} · <span className="font-book">{n(highest.pts)}</span> pts
-                  <div className="text-xs text-parchment/50">Season {roman(highest.s.number)}</div>
+                  <div className="text-xs text-parchment/50">{archiveSeasonLabel(highest.s.number)}</div>
                 </div>
               ) : (
                 <div className="mt-1 font-book italic text-parchment/55">Not yet won.</div>
@@ -183,7 +193,7 @@ export default async function ArchivePage() {
                 <div className="mt-1 text-parchment/90">
                   <span className="font-book">{short(renowned.c.wallet)}</span> · <span className="font-book">{n(renowned.c.renown)}</span> Renown
                   <div className="text-xs text-parchment/50">
-                    Season {roman(renowned.s.number)}
+                    {archiveSeasonLabel(renowned.s.number)}
                     {renowned.c.faction ? ` · ${FACTION_BY_ID[renowned.c.faction].name}` : ""}
                   </div>
                 </div>

@@ -7,7 +7,7 @@ import { FACTIONS, FACTION_BY_ID } from "@/lib/factions";
 import type { ArchivePage, ArchiveSummary } from "@/lib/game/archive";
 import { STATIC_CELLS, cellId, cellLabel } from "@/lib/map/layout";
 import type { CellState } from "@/lib/map/state";
-import { roman } from "@/lib/roman";
+import { archiveSeasonLabel } from "@/lib/season";
 import MapCanvas from "@/components/map/MapCanvas";
 import { SealedScroll } from "./SealedScroll";
 
@@ -46,7 +46,7 @@ export function ChronicleSeason({ s, initial = null }: { s: ArchiveSummary; init
       >
         <SealedScroll color={win?.color ?? null} crest={win?.crest ?? null} className="drop-shadow-[0_10px_18px_rgba(0,0,0,0.6)]" />
         <div className="mt-1 text-center">
-          <div className="font-display text-sm tracking-[0.2em] text-gold">SEASON {roman(s.number)}</div>
+          <div className="font-display text-sm tracking-[0.2em] text-gold">{archiveSeasonLabel(s.number).toUpperCase()}</div>
           <div className="font-book text-xl italic text-parchment/90">{s.name}</div>
           <div className="text-xs text-parchment/55">
             {day(s.startsAt)} – {day(s.endsAt)} · {win ? `${win.name}, ${n(s.scores[win.id] ?? 0)} pts` : "no winner"}
@@ -92,14 +92,14 @@ function ChroniclePage({ page }: { page: ArchivePage }) {
   useEffect(() => setOrigin(location.origin), []);
   const url = `${origin}/archive/${page.number}`;
   const text = win
-    ? `Season ${roman(page.number)} of $WERGILD is sealed: ${win.name} won with ${n(page.scores[win.id] ?? 0)} points.`
-    : `Season ${roman(page.number)} of $WERGILD is sealed.`;
+    ? `${archiveSeasonLabel(page.number)} of $WERGILD is sealed: ${win.name} won with ${n(page.scores[win.id] ?? 0)} points.`
+    : `${archiveSeasonLabel(page.number)} of $WERGILD is sealed.`;
   const [copied, setCopied] = useState(false);
 
   return (
     <div className="space-y-7">
       <header className="text-center">
-        <h3 className="font-display text-2xl tracking-[0.14em]">Season {roman(page.number)}</h3>
+        <h3 className="font-display text-2xl tracking-[0.14em]">{archiveSeasonLabel(page.number)}</h3>
         <p className="font-book text-xl italic">{page.name}</p>
         {win && (
           <p className="mt-2 flex flex-col items-center gap-1 font-display text-lg sm:flex-row sm:justify-center sm:gap-2">
@@ -120,7 +120,7 @@ function ChroniclePage({ page }: { page: ArchivePage }) {
             filter="all"
             events={[]}
             seasonTitle={page.name}
-            seasonSub={`Season ${roman(page.number)} of $WERGILD · sealed at the knell`}
+            seasonSub={`${archiveSeasonLabel(page.number)} of $WERGILD · sealed at the knell`}
             onSelect={() => {}}
           />
         </div>

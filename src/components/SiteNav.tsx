@@ -9,6 +9,7 @@ export const NAV = [
   ["/join", "The Banners"],
   ["/ranking", "The Ranking"],
   ["/archive", "The Chronicles"],
+  ["/chronicle", "The Monk"],
   ["/rules", "The Rules"],
   ["/tithe", "The Tithe"],
   ["/me", "My Shield"],

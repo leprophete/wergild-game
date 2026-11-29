@@ -3,7 +3,8 @@
 import Link from "next/link";
 import { useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
-import { FACTION_CAP_PCT, LAUNCHED } from "@config/game";
+import { FACTION_CAP_MIN_FORCE, FACTION_CAP_PCT } from "@config/game";
+import { isLaunched } from "@/lib/season";
 import { FACTIONS, FACTION_BY_ID, type Faction, type FactionId } from "@/lib/factions";
 import type { RankingResponse } from "@/lib/game/ranking";
 import type { BannerStatus } from "@/lib/game/types";
@@ -30,7 +31,7 @@ export default function JoinClient() {
       .then((list: BannerStatus[]) => setBanners(Object.fromEntries(list.map((b) => [b.faction, b]))))
       .catch(() => {});
     // points this season (real data only; before launch the plates show "—")
-    if (!LAUNCHED) return;
+    if (!isLaunched()) return;
     fetch("/api/ranking", { cache: "no-store" })
       .then((r) => (r.ok ? r.json() : null))
       .then((d: RankingResponse | null) => d && setPoints(Object.fromEntries(d.factions.map((f) => [f.id, f.points]))))
@@ -109,7 +110,7 @@ export default function JoinClient() {
               faction={f}
               first={i === 0}
               stats={
-                LAUNCHED && b
+                isLaunched() && b
                   ? { sworn: fmt(b.members), points: points ? fmt(points[f.id] ?? 0) : "—", share: `${b.sharePct}%` }
                   : { sworn: "—", points: "—", share: "—" }
               }
@@ -129,8 +130,8 @@ export default function JoinClient() {
         })}
       </div>
       <p className="mt-10 text-center text-[15px] italic text-parchment/55">
-        A Banner holding more than {FACTION_CAP_PCT}% of the realm&apos;s force is closed to newcomers until it falls back
-        below.
+        Once the realm counts {FACTION_CAP_MIN_FORCE.toLocaleString("en-US")} force, a Banner holding more than{" "}
+        {FACTION_CAP_PCT}% of it is closed to newcomers until it falls back below.
       </p>
 
       {confirm && current && (

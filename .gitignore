@@ -49,3 +49,6 @@ next-env.d.ts
 
 # review captures (not part of the site)
 /screenshots/
+
+# local database backups (never committed)
+backups/

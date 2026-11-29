@@ -1,5 +1,5 @@
 import "server-only";
-import { FACTION_TELEGRAM_LINKS } from "@config/game";
+import { EXCLUDED_WALLETS, FACTION_TELEGRAM_LINKS } from "@config/game";
 import type { FactionId } from "@/lib/factions";
 import { getAdminSupabase } from "@/lib/supabase/admin";
 import { fetchAll } from "@/lib/map/remote";
@@ -71,9 +71,10 @@ export async function loadBanner(id: FactionId): Promise<BannerPage> {
     ),
     sb
       .from("player_scores")
-      .select("wallet, renown, players!inner(faction_id)")
+      .select("wallet, renown, players!inner(faction_id, is_excluded)")
       .eq("season_id", season.id)
       .eq("players.faction_id", id)
+      .eq("players.is_excluded", false)
       .gt("renown", 0)
       .order("renown", { ascending: false })
       .order("wallet")
@@ -92,6 +93,8 @@ export async function loadBanner(id: FactionId): Promise<BannerPage> {
     cells: held,
     towers: countTowers(held),
     history: sum.history,
-    top: (top.data ?? []).map((r, i) => ({ rank: i + 1, wallet: r.wallet, renown: Number(r.renown) })),
+    top: (top.data ?? [])
+      .filter((r) => !EXCLUDED_WALLETS.includes(r.wallet))
+      .map((r, i) => ({ rank: i + 1, wallet: r.wallet, renown: Number(r.renown) })),
   };
 }

@@ -85,7 +85,6 @@ export function Lore({ children, className = "", style }: { children: string; cl
         letter={first}
         className="float-left mr-1.5 mt-[0.3em] h-[4.55em] w-[4.55em] drop-shadow-[0_3px_6px_rgba(0,0,0,0.6)]"
       />
-      <span className="sr-only">{first}</span>
       {rest}
     </p>
   );

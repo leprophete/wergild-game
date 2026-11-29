@@ -1,4 +1,5 @@
 import type { SupabaseClient } from "@supabase/supabase-js";
+import { EXCLUDED_WALLETS } from "@config/game";
 import { FACTION_IDS, type FactionId } from "@/lib/factions";
 
 export interface TopEntry {
@@ -43,7 +44,12 @@ type ArchiveRow = {
 type Row = { number: number; name: string; starts_at: string; ends_at: string; season_archives: unknown };
 
 const one = (v: unknown) => (Array.isArray(v) ? v[0] : v) as ArchiveRow;
-const topOf = (a: ArchiveRow) => (a.top ?? []).map((t) => ({ ...t, renown: Number(t.renown) }));
+/** Who is never honoured: the demo armies (DEMO… wallets of Season 0) and excluded wallets (rule 10). */
+export const unhonoured = (wallet: string) => wallet.startsWith("DEMO") || EXCLUDED_WALLETS.includes(wallet);
+const topOf = (a: ArchiveRow) =>
+  (a.top ?? [])
+    .filter((t) => !unhonoured(t.wallet))
+    .map((t, i) => ({ ...t, rank: i + 1, renown: Number(t.renown) }));
 
 function summary(r: Row): ArchiveSummary {
   const a = one(r.season_archives);
@@ -106,7 +112,7 @@ export async function loadCurrentSeason(sb: SupabaseClient): Promise<CurrentSeas
       .order("hour")
       .range(from, from + 999);
     if (tErr) throw tErr;
-    for (const t of ticks ?? []) totals[t.faction_id as FactionId] += t.points;
+    for (const t of ticks ?? []) totals[t.faction_id as FactionId] += Number(t.points);
     if (!ticks || ticks.length < 1000) break;
   }
   const leader = [...FACTION_IDS].sort((a, b) => totals[b] - totals[a])[0];
@@ -115,6 +121,6 @@ export async function loadCurrentSeason(sb: SupabaseClient): Promise<CurrentSeas
     name: s.name,
     endsAt: Date.parse(s.ends_at),
     leader: totals[leader] > 0 ? leader : null,
-    leaderPoints: totals[leader],
+    leaderPoints: Math.round(totals[leader]),
   };
 }

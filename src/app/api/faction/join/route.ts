@@ -1,5 +1,5 @@
 import { NextResponse } from "next/server";
-import { ACTIONS_PER_MINUTE, FACTION_CAP_PCT, FACTION_SWITCHES_PER_SEASON } from "@config/game";
+import { ACTIONS_PER_MINUTE, FACTION_CAP_MIN_FORCE, FACTION_CAP_PCT, FACTION_SWITCHES_PER_SEASON } from "@config/game";
 import { rateLimit } from "@/lib/http/rateLimit";
 import { getAdminSupabase } from "@/lib/supabase/admin";
 import { getSessionWallet } from "@/lib/auth/session";
@@ -26,6 +26,7 @@ export async function POST(req: Request) {
     p_wallet: wallet,
     p_faction: body.factionId,
     p_cap_pct: FACTION_CAP_PCT,
+    p_cap_min_total: FACTION_CAP_MIN_FORCE,
     p_max_switches: FACTION_SWITCHES_PER_SEASON,
   });
   if (error) {

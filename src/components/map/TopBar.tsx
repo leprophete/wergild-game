@@ -1,7 +1,7 @@
 "use client";
 
 import { roman } from "@/lib/roman";
-import type { ShownSeason } from "@/lib/season";
+import { isLaunched, seasonOneStart, type ShownSeason } from "@/lib/season";
 import Link from "next/link";
 import { FACTIONS, type FactionId } from "@/lib/factions";
 import { ConnectButton } from "@/components/wallet/ConnectButton";
@@ -19,6 +19,31 @@ export function Countdown({ endsAt }: { endsAt: number }) {
       {formatRemaining(endsAt - now)}
     </span>
   );
+}
+
+/**
+ * The season clock everywhere (header, home, Chronicles): the knell while the war is open;
+ * before launch, "Season I begins at launch" (config SEASON_ONE_STARTS_AT empty) or the time
+ * left before Season I. `size` styles the leading label only.
+ */
+export function SeasonClock({ season, label = "", labelClass = "" }: { season: { open: boolean; endsAt: number } | null; label?: string; labelClass?: string }) {
+  const now = useNow(1000);
+  const start = seasonOneStart();
+  if (season?.open && isLaunched(now))
+    return (
+      <>
+        {label && <span className={labelClass}>THE KNELL IN </span>}
+        <Countdown endsAt={season.endsAt} />
+      </>
+    );
+  if (start !== null && start > now)
+    return (
+      <>
+        {label && <span className={labelClass}>SEASON I IN </span>}
+        <Countdown endsAt={start} />
+      </>
+    );
+  return <span className="italic">Season I begins at launch</span>;
 }
 
 function formatRemaining(ms: number) {
@@ -51,14 +76,7 @@ export function TopBar({ season }: { season: ShownSeason }) {
             <span className="hidden md:inline"> · {season.name.toUpperCase()}</span>
           </div>
           <div className="whitespace-nowrap font-book text-[11px] text-parchment/60 md:text-xs" suppressHydrationWarning>
-            {season.open ? (
-              <>
-                <span className="hidden sm:inline">The Knell in </span>
-                <Countdown endsAt={season.endsAt} />
-              </>
-            ) : (
-              <span className="italic">The war opens soon</span>
-            )}
+            <SeasonClock season={season} label="short" labelClass="hidden sm:inline" />
           </div>
         </div>
       </div>

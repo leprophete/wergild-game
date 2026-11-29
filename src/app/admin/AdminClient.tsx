@@ -6,6 +6,7 @@ import { FACTION_BY_ID } from "@/lib/factions";
 import type { AdminState } from "@/lib/game/admin";
 import type { ReportedMessage } from "@/lib/chat";
 import { roman } from "@/lib/roman";
+import { seasonOneStart } from "@/lib/season";
 import { useSession } from "@/components/wallet/SessionProvider";
 import { useWalletModal } from "@/components/wallet/WalletModal";
 
@@ -105,7 +106,7 @@ export default function AdminClient() {
 
       <Section title="SEASONS">
         <SeasonsTable state={state} busy={busy} act={act} />
-        {open_.length === 0 && <CreateSeason busy={busy} act={act} />}
+        {open_.length === 0 && <CreateSeason busy={busy} act={act} next={Math.max(0, ...state.seasons.map((s) => s.number)) + 1} />}
       </Section>
 
       <Section title="EVENTS">
@@ -233,15 +234,18 @@ function SeasonsTable({ state, busy, act }: { state: AdminState; busy: boolean; 
   );
 }
 
-/** Next Monday 17:00 UTC (rule 8), as yyyy-mm-dd. */
+/** Season I's date from config/game.ts when set, else next Monday 17:00 UTC (rule 8), as yyyy-mm-dd. */
 function nextMonday() {
+  const one = seasonOneStart();
+  if (one !== null && one > Date.now()) return new Date(one).toISOString().slice(0, 10);
   const d = new Date();
   const add = (8 - d.getUTCDay()) % 7 || 7;
   return new Date(Date.UTC(d.getUTCFullYear(), d.getUTCMonth(), d.getUTCDate() + add)).toISOString().slice(0, 10);
 }
 
-function CreateSeason({ busy, act }: { busy: boolean; act: Act }) {
-  const [name, setName] = useState("");
+/** The name is prefilled "Season I", "Season II"… from the next number (the admin may change it). */
+function CreateSeason({ busy, act, next }: { busy: boolean; act: Act; next: number }) {
+  const [name, setName] = useState(`Season ${roman(next)}`);
   const [date, setDate] = useState(nextMonday);
   const [y, m, d] = date.split("-").map(Number);
   const startsAt = Date.UTC(y, m - 1, d, 17);

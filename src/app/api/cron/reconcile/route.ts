@@ -2,6 +2,7 @@ import { NextResponse } from "next/server";
 import { getAdminSupabase } from "@/lib/supabase/admin";
 import { syncWallets } from "@/lib/chain/sync";
 import { hasSecret } from "@/lib/http/secret";
+import { postPendingMonkLine } from "@/lib/game/monkServer";
 
 export const dynamic = "force-dynamic";
 export const maxDuration = 60;
@@ -29,5 +30,12 @@ export async function POST(req: Request) {
   const started = Date.now();
   const result = await syncWallets((data ?? []).map((p) => p.wallet));
   if (result.failures.length) console.error("reconcile: failures", result.failures.slice(0, 20));
-  return NextResponse.json({ ok: true, synced: result.synced, failed: result.failures.length, ms: Date.now() - started });
+  // the Monk's newest line on X (does nothing while MONK_X_ENABLED is false)
+  let monkPosted = false;
+  try {
+    monkPosted = await postPendingMonkLine(sb);
+  } catch (e) {
+    console.error("reconcile: monk post failed", e);
+  }
+  return NextResponse.json({ ok: true, synced: result.synced, failed: result.failures.length, ms: Date.now() - started, monkPosted });
 }

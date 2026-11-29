@@ -143,8 +143,9 @@ export default function RankingClient() {
             </section>
 
             <p className={`ml-[6cqw] mt-[3.5cqw] leading-snug text-ink/90 ${T.foot}`}>
-              Scored every full hour (UTC), on each player&apos;s lowest force of the hour: 1 point per cell held (base camps
-              excepted), 3 per watchtower, ×3 inside the Tithe.
+              Scored every full hour (UTC): 1 point per cell held (Capitals excepted), 3 per watchtower, ×3 inside the
+              Tithe, in proportion to the minutes held; the last stretch of the hour goes to the Banner strongest on each
+              player&apos;s lowest force of the hour. The last Banner scores ×1.5.
               {data.lastTick && (
                 <span suppressHydrationWarning> Last tick {new Date(data.lastTick).toISOString().slice(11, 16)} UTC.</span>
               )}

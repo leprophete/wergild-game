@@ -94,3 +94,12 @@ base camps on the illustrated landmarks. To change it:
 - Test: [`tests/season_rules.sql`](tests/season_rules.sql) — 17 checks, rolled back.
 - Pages: `/archive`, `/archive/[season]`; API `GET /api/archive`, `/api/archive/[season]`, `POST /api/admin/*`.
 - Replay the end-of-season animation on the map: `/map?knell`.
+
+## Rules v2 (`migrations/20261129120000_rules_v2.sql`)
+
+Not applied automatically. It changes how the war is reckoned (see SPEC rules 2, 3, 4, 7, 8, 10, 11):
+diminishing force on each Banner's total per cell (`cell_strength`), linear player force (`apply_balance`),
+the 35 % cap from 500 000 total force (`join_faction`), Forage (`game_action`, `cells.forager_wallet`),
+time-weighted score with outsider bonus and Forage Renown (`score_tick`, `cell_holds`), the Monk's facts
+(`monk_chronicle`), seniority reset (`begin_season`), Season 0 opening nothing (`end_season`).
+The TypeScript mirror of the score is `src/lib/game/score.ts` (`tests/season.test.ts`).

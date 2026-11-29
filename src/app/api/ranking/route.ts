@@ -1,4 +1,5 @@
 import { NextResponse } from "next/server";
+import { EXCLUDED_WALLETS } from "@config/game";
 import { getAdminSupabase } from "@/lib/supabase/admin";
 import { getSessionWallet } from "@/lib/auth/session";
 import { FACTION_IDS, type FactionId } from "@/lib/factions";
@@ -37,8 +38,9 @@ export async function GET() {
     ),
     sb
       .from("player_scores")
-      .select("wallet, renown, players!inner(faction_id)")
+      .select("wallet, renown, players!inner(faction_id, is_excluded)")
       .eq("season_id", season.id)
+      .eq("players.is_excluded", false)
       .gt("renown", 0)
       .order("renown", { ascending: false })
       .order("wallet")
@@ -56,13 +58,14 @@ export async function GET() {
   for (const t of ticks.data ?? []) {
     const e = pts.get(t.faction_id as FactionId);
     if (!e) continue;
-    e.points += t.points;
-    if (t.hour === latest) e.lastHour = t.points;
+    e.points += Number(t.points);
+    if (t.hour === latest) e.lastHour = Number(t.points);
   }
 
   const factionOf = (row: { players: unknown }) =>
     ((row.players as { faction_id: string | null } | null)?.faction_id ?? null) as FactionId | null;
-  const players = (top.data ?? []).map((r, i) => ({
+  // rule 10: excluded wallets never appear in a ranking
+  const players = (top.data ?? []).filter((r) => !EXCLUDED_WALLETS.includes(r.wallet)).map((r, i) => ({
     rank: i + 1,
     wallet: r.wallet,
     faction: factionOf(r),
@@ -98,7 +101,11 @@ export async function GET() {
 
   const body: RankingResponse = {
     season: { number: season.number, name: season.name },
-    factions: FACTION_IDS.map((id) => ({ id, ...pts.get(id)! })).sort((a, b) => b.points - a.points),
+    // points are time-weighted (2 decimals): shown rounded
+    factions: FACTION_IDS.map((id) => {
+      const e = pts.get(id)!;
+      return { id, points: Math.round(e.points), lastHour: Math.round(e.lastHour * 10) / 10 };
+    }).sort((a, b) => b.points - a.points),
     players,
     me,
     lastTick: latest ? Date.parse(latest) + 3_600_000 : null,

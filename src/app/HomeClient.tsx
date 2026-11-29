@@ -9,7 +9,7 @@ import type { MapPayload } from "@/lib/map/remote";
 import { useLiveMap } from "@/lib/map/useLiveMap";
 import { roman } from "@/lib/roman";
 import { supabaseConfigured } from "@/lib/supabase/client";
-import { Countdown } from "@/components/map/TopBar";
+import { SeasonClock } from "@/components/map/TopBar";
 import { Conquer, RaiseArmy } from "@/components/Engravings";
 import { Divider } from "@/components/Ornaments";
 import { duckMusic, unduckMusic } from "@/lib/audio/music";
@@ -150,14 +150,9 @@ export default function HomeClient() {
       <Grimoire payload={payload} />
 
       <div className="mt-8 flex flex-col items-center gap-5 text-center">
-        {season && (
-          <p className="font-book text-sm text-parchment/70" suppressHydrationWarning>
-            <span className="font-display text-xs tracking-[0.25em] text-gold/80">THE KNELL IN </span>
-            <span className="text-lg text-parchment">
-              <Countdown endsAt={season.endsAt} />
-            </span>
-          </p>
-        )}
+        <p className="font-book text-lg text-parchment/80" suppressHydrationWarning>
+          <SeasonClock season={season ? shownSeason(season) : null} label="long" labelClass="font-display text-xs tracking-[0.25em] text-gold/80" />
+        </p>
         <div className="flex flex-wrap justify-center gap-3">
           <Link href="/map" className="min-w-[140px] rounded-md bg-gold px-6 py-2.5 text-center font-semibold text-charcoal hover:brightness-110">
             Play

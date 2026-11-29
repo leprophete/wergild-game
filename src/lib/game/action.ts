@@ -1,6 +1,6 @@
 import "server-only";
 import { NextResponse } from "next/server";
-import { ACTIONS_PER_MINUTE, COOLDOWN_MINUTES, GRID_W, MAX_FORCE_PER_CELL } from "@config/game";
+import { ACTIONS_PER_MINUTE, COOLDOWN_MINUTES, GRID_W, MAX_FORCE_PER_CELL, SERF_MAX_SOLDIERS, TOKENS_PER_SOLDIER, TOKEN_DECIMALS } from "@config/game";
 import { getAdminSupabase } from "@/lib/supabase/admin";
 import { getSessionWallet } from "@/lib/auth/session";
 import { syncWallet } from "@/lib/chain/sync";
@@ -10,7 +10,7 @@ import { rateLimit } from "@/lib/http/rateLimit";
 const REFUSALS: Record<string, string> = {
   not_adjacent: "Your Banner must hold a cell touching this one.",
   river: "Water cannot be held.",
-  impregnable: "This base camp is impregnable.",
+  impregnable: "This Capital is impregnable.",
   not_enough_reserve: "Not enough soldiers in reserve.",
   not_enough_here: "You do not have that many soldiers here.",
   ink_still_wet: "The ink is still wet: these soldiers cannot leave yet.",
@@ -65,6 +65,8 @@ export async function runAction(kind: ActionKind, from: number, amount: number, 
     p_to_y: b?.y ?? null,
     p_max_per_cell: MAX_FORCE_PER_CELL,
     p_cooldown_minutes: COOLDOWN_MINUTES,
+    p_units_per_soldier: (BigInt(10) ** BigInt(TOKEN_DECIMALS) * BigInt(TOKENS_PER_SOLDIER)).toString(),
+    p_serf_max_soldiers: SERF_MAX_SOLDIERS,
   });
   if (error) {
     const message = REFUSALS[error.message];

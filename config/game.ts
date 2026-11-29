@@ -9,23 +9,35 @@ export const TOKENS_PER_SOLDIER = 1_000;
 // Rule 2 — Seniority & veteran bonus (force = soldiers × (1 + min(days, MAX) / MAX))
 export const VETERAN_MAX_DAYS = 30;
 /**
- * Diminishing force against the biggest holders. With F = floor(soldiers × veteran multiplier):
- * effective force = F up to the threshold, then threshold + coef × √(F − threshold), floored.
- * Same function in Postgres (public.effective_force) and TypeScript (effectiveForce).
+ * Diminishing force, applied to each BANNER's total force on each cell (not per player, so
+ * splitting tokens over several wallets gains nothing). With F = a Banner's total on a cell:
+ * effective force = F up to the threshold, then 2 × √(threshold × F) − threshold, floored —
+ * continuous at the threshold and never above F (100 000 → 53 245).
+ * A player's own force stays linear: floor(soldiers × veteran multiplier).
+ * Same function in Postgres (public.effective_force, through cell_strength) and TypeScript (effectiveForce).
  */
 export const DIMINISHING_THRESHOLD = 10000;
-export const DIMINISHING_COEF = 100;
 
 // Rule 3 — Factions
 export const FACTION_COUNT = 5;
 export const FACTION_SWITCHES_PER_SEASON = 1;
 /** A Banner is closed to newcomers above this share of the total force of all registered players (reserve included). */
 export const FACTION_CAP_PCT = 35;
+/** …but only once the total force of all sworn players reaches this (few players: no cap). */
+export const FACTION_CAP_MIN_FORCE = 500_000;
 
 // Rule 4 — Deployment
 export const MAX_FORCE_PER_CELL = 20_000;
 export const COOLDOWN_MINUTES = 60;
+/** Each Banner's Capital: an impregnable 2 × 2 camp in its homeland, from which its members can always deploy. */
 export const BASE_CAMP_SIZE = 2;
+/**
+ * Forage: anyone may take an empty cell bordering their Banner's land. When a Serf (1 to
+ * SERF_MAX_SOLDIERS soldiers, i.e. 1,000 – 9,999 tokens) takes one, each such cell still held, with
+ * its Serf on it, at the full hour earns him FORAGE_RENOWN personal Renown.
+ */
+export const SERF_MAX_SOLDIERS = 9;
+export const FORAGE_RENOWN = 1;
 
 // Rule 5 — Control: a cell is "contested" when the top two Banners are within this gap.
 export const CONTESTED_GAP_PCT = 10;
@@ -38,6 +50,8 @@ export const GARRISON_STRONG = 2000;
 // Rule 7 — Score (hourly, on the full UTC hour)
 export const CELL_POINTS = 1;
 export const BONUS_CELL_POINTS = 3;
+/** The Banner last in the season's points scores ×OUTSIDER_MULTIPLIER at every hour (all tied last; nobody if all level). */
+export const OUTSIDER_MULTIPLIER = 1.5;
 
 // Rule 8 — Seasons (all times stored and computed in UTC)
 export const SEASON_DAYS = 14;
@@ -45,11 +59,13 @@ export const SEASON_DAYS = 14;
 export const SEASON_START_WEEKDAY_UTC = 1;
 export const SEASON_START_HOUR_UTC = 17;
 /**
- * false until the token launches: every page then shows the war as Season 0, "The Proving
- * Grounds", not yet begun (header, war strip, Chronicle, map cartouche), whatever season row the
- * database holds. Flip to true at launch. Read through src/lib/season.ts, never directly.
+ * Season I start, ISO 8601 UTC (a Monday 17:00, e.g. "2026-12-07T17:00:00Z"). Empty until the
+ * token launches: every page then shows Season 0, "The Proving Grounds" (the demo season), and the
+ * countdown reads "Season I begins at launch". Season 0 never opens Season I by itself: once this
+ * is set, plan Season I in /admin at this date (the admin form is prefilled with it).
+ * Read through src/lib/season.ts, never directly.
  */
-export const LAUNCHED = false;
+export const SEASON_ONE_STARTS_AT = "";
 export const PROVING_GROUNDS = { number: 0, name: "The Proving Grounds" } as const;
 
 // Rule 9 — Events
@@ -73,7 +89,11 @@ export const GRID_H = 30;
 export const TOKEN_MINT = process.env.NEXT_PUBLIC_TOKEN_MINT ?? "";
 /** Rule 10 — the developer's wallet, published on /rules (set at launch). */
 export const DEV_WALLET = process.env.NEXT_PUBLIC_DEV_WALLET ?? "";
-/** Rule 10 — liquidity pool, pump.fun bonding curve, dev wallet, known exchanges. */
+/**
+ * Rule 10 — excludedWallets: the dev wallet, the bundle wallets, the liquidity pool, the pump.fun
+ * bonding curve, known exchanges. They cannot play, have no Champion, are never King and never
+ * appear in a ranking. Published on /rules. Fill in at launch.
+ */
 export const EXCLUDED_WALLETS: string[] = [];
 
 // Banner pages — each Banner's Telegram group (empty until it exists: the link is hidden)
@@ -91,6 +111,13 @@ export const TOKEN_DECIMALS = 6;
 export const SOLANA_CLUSTER: "devnet" | "mainnet-beta" = "devnet";
 /** "Recruit" / "Buy $WERGILD" link — pump.fun or Jupiter once the token exists. */
 export const BUY_URL = "https://pump.fun";
+
+// The Monk's Chronicle (one line per scored hour, from real data only)
+/** lines shown on /chronicle, and under the map */
+export const CHRONICLE_PAGE_LINES = 20;
+export const CHRONICLE_MAP_LINES = 3;
+/** Post each line on X (postMonkLine). Off until the monk's X account exists. */
+export const MONK_X_ENABLED = false;
 
 // Session (Sign-In With Solana)
 export const SESSION_DAYS = 7;

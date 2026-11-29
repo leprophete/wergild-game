@@ -10,9 +10,9 @@ export interface MeResponse {
   soldiers: number;
   ageDays: number;
   veteranMultiplier: number;
-  /** effective force (rule 2, diminishing above DIMINISHING_THRESHOLD): what counts everywhere */
+  /** floor(soldiers × veteran multiplier): linear (the diminishing rule is on each Banner's total per cell) */
   force: number;
-  /** floor(soldiers × veteran multiplier), before the diminishing rule */
+  /** same as force since rules v2 */
   rawForce: number;
   reserve: number;
   deployed: number;
@@ -21,6 +21,10 @@ export interface MeResponse {
   deployments: { cell: number; force: number; lockedUntil: number }[];
   cellsHeld: number;
   renown: number;
+  /** the part of my Renown earned by Forage (a Serf's foraged cells held at the full hour) */
+  forageRenown: number;
+  /** cells I foraged that still remember me */
+  foraged: number;
   badges: string[];
   /** the largest holder of my Banner (by balance, excluded wallets aside): the Champion is King */
   king: boolean;

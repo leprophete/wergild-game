@@ -6,7 +6,7 @@ import { ChronicleSeason } from "@/components/chronicle/ChronicleSeason";
 import { FACTION_BY_ID } from "@/lib/factions";
 import { loadArchive } from "@/lib/game/archive";
 import { getServerReadSupabase } from "@/lib/supabase/client";
-import { roman } from "@/lib/roman";
+import { archiveSeasonLabel } from "@/lib/season";
 
 export const revalidate = 3600; // a sealed season never changes
 
@@ -22,7 +22,7 @@ export async function generateMetadata({ params }: Props): Promise<Metadata> {
   const a = await read((await params).season).catch(() => null);
   if (!a) return { title: "The Chronicles — $WERGILD" };
   const win = a.winner ? FACTION_BY_ID[a.winner] : null;
-  const title = `Season ${roman(a.number)} · ${a.name} — The Chronicles of $WERGILD`;
+  const title = `${archiveSeasonLabel(a.number)} · ${a.name} — The Chronicles of $WERGILD`;
   const description = win ? `${win.name} carried the season with ${(a.scores[win.id] ?? 0).toLocaleString("en-US")} points.` : "A sealed season of the war.";
   // the share image is opengraph-image.tsx, next to this page
   return { title, description, openGraph: { title, description }, twitter: { card: "summary_large_image", title, description } };

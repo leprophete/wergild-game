@@ -135,6 +135,15 @@ export function Champion({ player }: { player: PlayerState }) {
             ? `${fmt(next.missing)} tokens to ${next.rank.name}`
             : `Hold the most of ${f.name} to be King`}
       </div>
+      {player.renown !== undefined && (
+        <div className="mt-0.5 font-book text-[14px] text-ink/80">
+          {fmt(Math.round(player.renown))} Renown
+          {(player.forageRenown ?? 0) > 0 && <span className="italic text-ink/65"> · {fmt(Math.round(player.forageRenown!))} from Forage</span>}
+        </div>
+      )}
+      {rank?.id === "serf" && (
+        <div className="font-book text-[13px] italic text-ink/60">A Serf earns Renown for each empty field foraged and held</div>
+      )}
     </div>
   );
 }

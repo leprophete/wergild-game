@@ -98,7 +98,7 @@ export function IlluminationDefs() {
 export function IlluminatedInitial({ letter, className = "" }: { letter: string; className?: string }) {
   const L = letter.toUpperCase();
   return (
-    <svg viewBox="0 0 100 100" className={className} aria-hidden>
+    <svg viewBox="0 0 100 100" className={className} role="img" aria-label={L}>
       {/* the double gilded frame */}
       <rect x="0.8" y="0.8" width="98.4" height="98.4" rx="2" fill="url(#ini-gold)" stroke="#3a2208" strokeWidth="1" />
       <rect x="4.6" y="4.6" width="90.8" height="90.8" fill="#2a1a08" />

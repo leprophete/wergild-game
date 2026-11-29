@@ -93,21 +93,26 @@ export async function loadMapPayload(sb: SupabaseClient): Promise<MapPayload | n
   const lastHour = Object.fromEntries(FACTION_IDS.map((f) => [f, 0])) as Record<FactionId, number>;
   const latest = ticks.reduce((m, t) => (t.hour > m ? t.hour : m), "");
   for (const t of ticks) {
-    scores[t.faction_id as FactionId] += t.points;
-    if (t.hour === latest) lastHour[t.faction_id as FactionId] = t.points;
+    scores[t.faction_id as FactionId] += Number(t.points);
+    if (t.hour === latest) lastHour[t.faction_id as FactionId] = Number(t.points);
+  }
+  // points are time-weighted (2 decimals): the season total shown whole, the last hour to a tenth
+  for (const f of FACTION_IDS) {
+    scores[f] = Math.round(scores[f]);
+    lastHour[f] = Math.round(lastHour[f] * 10) / 10;
   }
 
   // the Chronicle: the last 8 scored hours
   const byHour = new Map<string, number[]>();
   for (const t of ticks) {
     const row = byHour.get(t.hour) ?? FACTION_IDS.map(() => 0);
-    row[fIndex(t.faction_id)] += t.points;
+    row[fIndex(t.faction_id)] += Number(t.points);
     byHour.set(t.hour, row);
   }
   const hours = [...byHour.entries()]
     .sort((a, b) => (a[0] < b[0] ? 1 : -1))
     .slice(0, 8)
-    .map(([h, pts]) => [Date.parse(h), pts] as [number, number[]]);
+    .map(([h, pts]) => [Date.parse(h), pts.map((v) => Math.round(v * 10) / 10)] as [number, number[]]);
 
   return {
     hours,

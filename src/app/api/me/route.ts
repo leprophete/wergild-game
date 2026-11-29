@@ -1,8 +1,8 @@
 import { NextResponse } from "next/server";
-import { FACTION_SWITCHES_PER_SEASON, GRID_W } from "@config/game";
+import { EXCLUDED_WALLETS, FACTION_SWITCHES_PER_SEASON, GRID_W } from "@config/game";
 import { getAdminSupabase } from "@/lib/supabase/admin";
 import { getSessionWallet } from "@/lib/auth/session";
-import { currentAgeDays, effectiveForce, rawForceOf, soldiersFromBalance, veteranMultiplier } from "@/lib/game/rules";
+import { currentAgeDays, forceOf, rawForceOf, soldiersFromBalance, veteranMultiplier } from "@/lib/game/rules";
 import type { FactionId } from "@/lib/factions";
 import type { MeResponse } from "@/lib/game/types";
 import { syncWallet } from "@/lib/chain/sync";
@@ -39,15 +39,19 @@ export async function GET() {
   let deployments: MeResponse["deployments"] = [];
   let cellsHeld = 0;
   let renown = 0;
+  let forageRenown = 0;
+  let foraged = 0;
   if (season) {
-    const [{ data: deps }, { data: score }] = await Promise.all([
+    const [{ data: deps }, { data: score }, { count: foragedCount }] = await Promise.all([
       sb
         .from("deployments")
         .select("force, locked_until, cells!inner(x, y, owner_faction_id)")
         .eq("wallet", wallet)
         .eq("season_id", season.id),
-      sb.from("player_scores").select("renown").eq("season_id", season.id).eq("wallet", wallet).maybeSingle(),
+      sb.from("player_scores").select("renown, forage_renown").eq("season_id", season.id).eq("wallet", wallet).maybeSingle(),
+      sb.from("cells").select("id", { count: "exact", head: true }).eq("season_id", season.id).eq("forager_wallet", wallet),
     ]);
+    foraged = foragedCount ?? 0;
     for (const d of deps ?? []) {
       const c = d.cells as unknown as { x: number; y: number; owner_faction_id: string | null };
       deployments.push({ cell: c.y * GRID_W + c.x, force: Number(d.force), lockedUntil: Date.parse(d.locked_until) });
@@ -55,6 +59,7 @@ export async function GET() {
     }
     deployments = deployments.sort((a, b) => a.cell - b.cell);
     renown = Number(score?.renown ?? 0);
+    forageRenown = Number(score?.forage_renown ?? 0);
   }
 
   // permanent badges: top 10 Renown of past seasons (rule 8)
@@ -68,9 +73,10 @@ export async function GET() {
     return `Season ${roman(n)} · #${b.rank} Renown`;
   });
 
-  // the King: the largest holder of the Banner (display only)
+  // the King: the largest holder of the Banner (display only); excluded wallets are never King
+  const excluded = p.is_excluded || EXCLUDED_WALLETS.includes(wallet);
   let king = false;
-  if (p.faction_id && !p.is_excluded && Number(p.balance) > 0) {
+  if (p.faction_id && !excluded && Number(p.balance) > 0) {
     const { data: top } = await sb
       .from("players")
       .select("wallet")
@@ -78,21 +84,20 @@ export async function GET() {
       .eq("is_excluded", false)
       .order("balance", { ascending: false })
       .order("wallet")
-      .limit(1)
-      .maybeSingle();
-    king = top?.wallet === wallet;
+      .limit(1 + EXCLUDED_WALLETS.length);
+    king = (top ?? []).find((t) => !EXCLUDED_WALLETS.includes(t.wallet))?.wallet === wallet;
   }
 
   const ageDays = currentAgeDays(Number(p.age_days), Date.parse(p.age_updated_at));
   const soldiers = soldiersFromBalance(String(p.balance));
   const rawForce = rawForceOf(soldiers, ageDays);
-  const force = effectiveForce(rawForce);
+  const force = forceOf(soldiers, ageDays);
   const deployed = deployments.reduce((s, d) => s + d.force, 0);
 
   const me: MeResponse = {
     wallet,
     faction: (p.faction_id as FactionId | null) ?? null,
-    excluded: p.is_excluded,
+    excluded,
     balance: String(p.balance),
     soldiers,
     ageDays: Math.floor(ageDays * 10) / 10,
@@ -105,6 +110,8 @@ export async function GET() {
     deployments,
     cellsHeld,
     renown,
+    forageRenown,
+    foraged,
     badges,
     king,
   };

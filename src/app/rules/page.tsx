@@ -7,6 +7,7 @@ import { Divider, Lore } from "@/components/Ornaments";
 import { Mark } from "@/components/Engravings";
 import { WaxSeal } from "@/components/Seal";
 import { FACTIONS } from "@/lib/factions";
+import { seasonOneStart } from "@/lib/season";
 
 export const metadata: Metadata = {
   title: "The Rules — $WERGILD",
@@ -49,7 +50,7 @@ export default function RulesPage() {
         </Lore>
 
         <nav aria-label="Rules" className="mt-6 flex flex-wrap justify-center gap-2 text-xs">
-          {["Soldiers", "Seniority", "Banners", "Deployment", "Battles", "Selling", "Score", "Seasons", "Events", "Excluded", "The Tithe"].map(
+          {["Soldiers", "Seniority", "Banners", "Deployment & Forage", "Battles", "Selling", "Score", "Seasons", "Events", "Excluded", "The Tithe"].map(
             (t, i) => (
               <a key={t} href={`#rule-${i + 1}`} className="rounded-full border border-gold/25 px-2.5 py-1 text-parchment/70 hover:border-gold/60 hover:text-parchment">
                 {i + 1}. {t}
@@ -64,25 +65,32 @@ export default function RulesPage() {
         <div className="mt-4">
           <Rule no={1} title="SOLDIERS" art={<Mark kind="coins" className="h-full w-full" />}>
             <p>
-              You hold <b>1 soldier for every {n(G.TOKENS_PER_SOLDIER)} $WERGILD</b> in your wallet. The count is linear:
-              splitting tokens over several wallets gains nothing. Under {n(G.TOKENS_PER_SOLDIER)} tokens, you have no
-              soldier yet.
+              You hold <b>1 soldier for every {n(G.TOKENS_PER_SOLDIER)} $WERGILD</b> in your wallet. The count is linear,
+              and the diminishing rule (Rule 2) weighs each Banner&apos;s total on a cell, never a single wallet: splitting
+              tokens over several wallets gains nothing. Under {n(G.TOKENS_PER_SOLDIER)} tokens, you have no soldier yet.
             </p>
             <p>Your balance is read on-chain by the server. Nothing to stake, nothing to send: your wallet is your army.</p>
           </Rule>
 
-          <Rule no={2} title="SENIORITY & VETERANS" art={<Mark kind="hourglass" className="h-full w-full" />}>
+          <Rule no={2} title="SENIORITY, VETERANS & DIMINISHING FORCE" art={<Mark kind="hourglass" className="h-full w-full" />}>
             <p>
               <b>Force = soldiers × (1 + min(days held, {G.VETERAN_MAX_DAYS}) / {G.VETERAN_MAX_DAYS})</b>. A soldier is
               worth ×1 the day it is bought and ×2 after {G.VETERAN_MAX_DAYS} days.
             </p>
             <p>
-              Above <b>{n(G.DIMINISHING_THRESHOLD)} force</b>, each extra soldier counts for less (the excess goes under a
-              square root): an army of 100,000 force fights with <b>40,000</b>.
+              <b>Diminishing force, per Banner and per cell.</b> On each cell, the force of all of a Banner&apos;s members
+              is added up; above <b>{n(G.DIMINISHING_THRESHOLD)}</b>, it counts for{" "}
+              <code>
+                2 × √({n(G.DIMINISHING_THRESHOLD)} × total) − {n(G.DIMINISHING_THRESHOLD)}
+              </code>
+              , never more than the total itself. A Banner with 100,000 force on one cell fights there with about{" "}
+              <b>53,000</b> (53,245), whether it is one wallet or ten.
+              Your own force, in your reserve, stays whole.
             </p>
             <p>
               Buying more dilutes your seniority (a weighted average). Selling does not change it, but the soldiers sold are
-              gone. Tokens received from another wallet count as a purchase: moving tokens loses the veteran bonus.
+              gone. Tokens received from another wallet count as a purchase: moving tokens loses the veteran bonus.{" "}
+              <b>Seniority starts again from zero when each season begins.</b>
             </p>
           </Rule>
 
@@ -100,20 +108,29 @@ export default function RulesPage() {
               <b>{G.FACTION_SWITCHES_PER_SEASON} time per season</b>; all your soldiers then return to reserve.
             </p>
             <p>
-              A Banner holding more than <b>{G.FACTION_CAP_PCT} %</b> of the total force of all sworn players is closed to
-              newcomers until it falls back under that line.
+              Once the force of all sworn players reaches <b>{n(G.FACTION_CAP_MIN_FORCE)}</b>, a Banner holding more than{" "}
+              <b>{G.FACTION_CAP_PCT} %</b> of it is closed to newcomers until it falls back under that line. Below that, every
+              Banner stays open.
             </p>
           </Rule>
 
-          <Rule no={4} title="DEPLOYMENT" art={<Mark kind="pawn" className="h-full w-full" />}>
+          <Rule no={4} title="DEPLOYMENT, CAPITALS & FORAGE" art={<Mark kind="pawn" className="h-full w-full" />}>
             <p>
               Spread your force over the cells of the map; what you do not deploy stays in <b>reserve</b>. You may deploy on
               a neutral or enemy cell only if it <b>touches, by a side, a cell your Banner holds</b>. Water cannot be held;
               the four bridges are the only ways onto Knave&apos;s Hollow.
             </p>
             <p>
-              Each Banner starts the season with a <b>2 × 2 base camp</b> in its homeland. It is impregnable: it belongs to
-              its Banner all season, only its members may deploy there, and it scores <b>no point</b>.
+              Each Banner has a <b>Capital</b>, a {G.BASE_CAMP_SIZE} × {G.BASE_CAMP_SIZE} stronghold in its homeland. It is
+              impregnable: it belongs to its Banner all season, only its members may deploy there, and it scores{" "}
+              <b>no point</b>. However hard a Banner is beaten, its members can always deploy from their Capital.
+            </p>
+            <p>
+              <b>Forage.</b> Every rank may take an empty cell bordering its Banner&apos;s land. When a <b>Serf</b> (1 to{" "}
+              {G.SERF_MAX_SOLDIERS} soldiers, {n(G.TOKENS_PER_SOLDIER)} to{" "}
+              {n((G.SERF_MAX_SOLDIERS + 1) * G.TOKENS_PER_SOLDIER - 1)} tokens) takes one, each such cell the Serf still stands
+              on, held by their Banner at the full hour, earns them <b>{G.FORAGE_RENOWN} Renown</b> more, shown under their
+              Champion.
             </p>
             <p>
               At most <b>{n(G.MAX_FORCE_PER_CELL)} force per player on one cell</b>. Soldiers just deployed or moved are held
@@ -123,8 +140,8 @@ export default function RulesPage() {
 
           <Rule no={5} title="CONTROL & BATTLES" art={<Mark kind="swords" className="h-full w-full" />}>
             <p>
-              A cell belongs to the Banner with the <b>greatest total force</b> on it, all its members added up. On a tie, the
-              holder keeps it. Attacking is simply deploying more force than the defender; the outcome is immediate.
+              A cell belongs to the Banner with the <b>greatest total force</b> on it, all its members added up (after the
+              diminishing rule of Rule 2). On a tie, the holder keeps it. Attacking is simply deploying more force than the defender; the outcome is immediate.
             </p>
             <p>
               Beaten soldiers do not die: they stay and may retake the cell with reinforcements. Crossed swords mark the cells
@@ -150,16 +167,28 @@ export default function RulesPage() {
 
           <Rule no={7} title="SCORE & RENOWN" art={<Mark kind="tower" className="h-full w-full" />}>
             <p>
-              At every <b>full hour (UTC)</b>, each Banner scores <b>{G.CELL_POINTS} point per cell</b> it holds and{" "}
-              <b>{G.BONUS_CELL_POINTS} per watchtower</b>.
+              At every <b>full hour (UTC)</b>, each Banner scores <b>{G.CELL_POINTS} point per cell</b> and{" "}
+              <b>{G.BONUS_CELL_POINTS} per watchtower</b>, <b>in proportion to the time it held them</b> during the hour: a
+              cell held for 10 minutes is worth 10/60 of its points.
             </p>
             <p>
-              The hour is reckoned on each player&apos;s <b>lowest force during that hour</b>, and the owners are worked out
-              again from those forces: buying just before the hour and selling just after brings nothing.
+              The last stretch of the hour, up to the knell, goes to the Banner strongest on each player&apos;s{" "}
+              <b>lowest force during that hour</b>: buying just before the hour and selling just after brings nothing.
+            </p>
+            <p>
+              <b>The outsider.</b> The Banner last in the season&apos;s points scores <b>×{G.OUTSIDER_MULTIPLIER}</b> at every
+              hour (every Banner tied last does; nobody, while all are level).
             </p>
             <p>
               <b>Renown</b>, your own score: a cell&apos;s points are shared among the members of the Banner holding it, in
-              proportion to their force there.
+              proportion to their force there, plus the Forage Renown of Serfs (Rule 4).
+            </p>
+            <p>
+              At every knell the Monk writes one line of{" "}
+              <Link href="/chronicle" className="text-gold underline decoration-gold/40 underline-offset-4 hover:text-parchment">
+                the Chronicle
+              </Link>
+              , from what truly happened that hour.
             </p>
           </Rule>
 
@@ -169,8 +198,19 @@ export default function RulesPage() {
               the most points <b>over the whole season</b>, not the leader of the last hour.
             </p>
             <p>
-              At the knell the map is sealed in the Chronicles, then redrawn; every soldier returns to reserve.{" "}
-              <b>Seniority is kept.</b> The winning Banner is embroidered in the Hall of Fame and names the next season&apos;s
+              {seasonOneStart() === null ? (
+                <>
+                  <b>Season I begins at launch.</b> Until then the map plays Season 0, the demo season.
+                </>
+              ) : (
+                <>
+                  <b>Season I begins on {new Date(seasonOneStart()!).toUTCString().replace(":00 GMT", " UTC")}.</b>
+                </>
+              )}
+            </p>
+            <p>
+              At the knell the map is sealed in the Chronicles, then redrawn; every soldier returns to reserve, and
+              seniority starts again from zero when the next season begins. The winning Banner is embroidered in the Hall of Fame and names the next season&apos;s
               map; the ten most renowned players earn a permanent badge.
             </p>
           </Rule>
@@ -216,8 +256,9 @@ export default function RulesPage() {
             }
           >
             <p>
-              The liquidity pool, the pump.fun bonding curve, the developer&apos;s wallet and known exchange addresses cannot
-              play.
+              The developer&apos;s wallet, the launch bundle&apos;s wallets, the liquidity pool, the pump.fun bonding curve
+              and known exchange addresses <b>cannot play</b>: no soldiers, no Champion, never King, never in a ranking or
+              the Chronicles.
             </p>
             <p>
               Developer&apos;s wallet:{" "}
@@ -227,6 +268,27 @@ export default function RulesPage() {
                 <span className="italic text-parchment/60">published here at launch.</span>
               )}
             </p>
+            <div>
+              <p>Excluded wallets:</p>
+              {G.EXCLUDED_WALLETS.length ? (
+                <ul className="mt-1 space-y-0.5">
+                  {G.EXCLUDED_WALLETS.map((w) => (
+                    <li key={w}>
+                      <a
+                        href={`https://solscan.io/account/${w}`}
+                        target="_blank"
+                        rel="noopener noreferrer"
+                        className="break-all font-book text-gold/90 underline decoration-gold/30 underline-offset-2 hover:text-parchment"
+                      >
+                        {w}
+                      </a>
+                    </li>
+                  ))}
+                </ul>
+              ) : (
+                <p className="italic text-parchment/60">published here at launch.</p>
+              )}
+            </div>
           </Rule>
 
           <Rule

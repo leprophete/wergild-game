@@ -5,7 +5,7 @@ import sharp from "sharp";
 import { FACTION_BY_ID, type FactionId } from "@/lib/factions";
 import { loadArchive } from "@/lib/game/archive";
 import { getServerReadSupabase } from "@/lib/supabase/client";
-import { roman } from "@/lib/roman";
+import { archiveSeasonLabel } from "@/lib/season";
 
 /**
  * The share image of a sealed season (Open Graph / X card), 1200 × 630: the map at the knell,
@@ -81,7 +81,7 @@ export default async function Image({ params }: { params: Promise<{ season: stri
         <div style={{ display: "flex", flexDirection: "column", flex: 1, color: parchment }}>
           <div style={{ display: "flex", color: gold, fontSize: 34, fontWeight: 700, letterSpacing: 4 }}>$WERGILD</div>
           <div style={{ display: "flex", marginTop: 6, fontSize: 20, letterSpacing: 3, color: gold, opacity: 0.85 }}>THE CHRONICLES</div>
-          <div style={{ display: "flex", marginTop: 22, fontSize: 30, fontWeight: 700 }}>Season {roman(a.number)}</div>
+          <div style={{ display: "flex", marginTop: 22, fontSize: 30, fontWeight: 700 }}>{archiveSeasonLabel(a.number)}</div>
           <div style={{ display: "flex", fontSize: 24, opacity: 0.8 }}>{a.name}</div>
           {win && winCrest ? (
             <div style={{ display: "flex", alignItems: "center", marginTop: 24, gap: 14 }}>

@@ -55,7 +55,7 @@ export function MyArmy({ player, deployed }: { player: PlayerState; deployed: nu
           </div>
         </div>
       </div>
-      <Champion player={player} />
+      {!player.excluded && <Champion player={player} />}
       <div className="ledger-compact mt-3">
         <Row label="Total force" value={fmt(force)} hint={`${fmt(player.soldiers)} soldiers × ${mult.toFixed(2)}`} />
         <Row label="Reserve" value={fmt(force - deployed)} hint={`${fmt(deployed)} deployed`} />
@@ -63,7 +63,9 @@ export function MyArmy({ player, deployed }: { player: PlayerState; deployed: nu
         <Row label="Veteran bonus" value={`+${Math.round((mult - 1) * 100)}%`} />
       </div>
       {playerRawForce(player) > DIMINISHING_THRESHOLD && (
-        <p className="mt-2 text-[13px] italic text-parchment/65">Diminishing above {fmt(DIMINISHING_THRESHOLD)}</p>
+        <p className="mt-2 text-[13px] italic text-parchment/65">
+          A Banner&apos;s total on one cell counts for less above {fmt(DIMINISHING_THRESHOLD)}: spread out
+        </p>
       )}
       {player.soldiers === 0 && <RecruitNotice />}
     </section>

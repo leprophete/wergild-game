@@ -1,5 +1,5 @@
 import { CONTESTED_GAP_PCT } from "@config/game";
-import { forceOf, rawForceOf, veteranMultiplier } from "@/lib/game/rules";
+import { bannerStrength, forceOf, rawForceOf, veteranMultiplier } from "@/lib/game/rules";
 import { FACTION_IDS, type FactionId } from "@/lib/factions";
 
 /** Dynamic, per-season state of a cell (what the server will send in step 2). */
@@ -25,6 +25,11 @@ export interface PlayerState {
   tokens?: number;
   /** the largest holder of the Banner */
   king?: boolean;
+  /** rule 10: an excluded wallet has no Champion */
+  excluded?: boolean;
+  /** this season's Renown, and the part of it won by Forage (shown under the Champion) */
+  renown?: number;
+  forageRenown?: number;
 }
 
 export type EventType = "tithe" | "plague" | "rush";
@@ -43,9 +48,9 @@ export interface FeedEntry {
   text: string;
 }
 
-/** Effective force (rule 2, diminishing above the threshold): what counts everywhere. */
+/** A player's force (rule 2, linear): reserve, deployment, the per-cell cap. */
 export const playerForce = (p: Pick<PlayerState, "soldiers" | "ageDays">) => forceOf(p.soldiers, p.ageDays);
-/** Raw force, before the diminishing rule (only to tell the player it applies). */
+/** Same as playerForce since rules v2 (the diminishing rule is on each Banner's total per cell). */
 export const playerRawForce = (p: Pick<PlayerState, "soldiers" | "ageDays">) => rawForceOf(p.soldiers, p.ageDays);
 
 export { veteranMultiplier };
@@ -59,12 +64,15 @@ export function rankedForces(c: CellState): { faction: FactionId; force: number 
     .sort((a, b) => b.force - a.force);
 }
 
-/** Rule 5: strongest Banner owns the cell; on a tie, the previous owner keeps it. */
+/**
+ * Rule 5: strongest Banner owns the cell; on a tie, the previous owner keeps it. `forces` are each
+ * Banner's summed force; rule 2's diminishing applies to each total (bannerStrength) before comparing.
+ */
 export function resolveOwner(prev: FactionId | null, forces: Partial<Record<FactionId, number>>): FactionId | null {
   let best = 0;
   let leaders: FactionId[] = [];
   for (const f of FACTION_IDS) {
-    const v = forces[f] ?? 0;
+    const v = bannerStrength(forces[f] ?? 0);
     if (v <= 0) continue;
     if (v > best) {
       best = v;

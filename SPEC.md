@@ -173,7 +173,7 @@ Toutes les règles sont calculées côté serveur et sont déterministes : aucun
 
 ### 1. Soldats
 
-Un joueur possède 1 soldat par tranche de \[1 000\] $WERGILD détenus dans son wallet. Avec une supply de 1 milliard (standard pump.fun), le maximum théorique est donc de 1 million de soldats. La conversion est linéaire, si bien que découper ses tokens sur plusieurs wallets n'apporte aucun avantage. Vérification avec 1 milliard de tokens : 0,001 soldat par token fonctionne. La bonding curve puis le pool de liquidité détiennent une grosse part de la supply et ne jouent pas, donc il y aura plutôt 300 000 à 700 000 soldats en jeu, soit quelques centaines par case en moyenne. À 100 000 $ de market cap, un soldat vaut environ 0,10 $ et un achat de 20 $ lève 200 soldats. Un wallet de moins de 1 000 tokens a 0 soldat, ce qui reste négligeable.
+Un joueur possède 1 soldat par tranche de \[1 000\] $WERGILD détenus dans son wallet. Avec une supply de 1 milliard (standard pump.fun), le maximum théorique est donc de 1 million de soldats. La conversion est linéaire et la force dégressive (règle 2) s'applique au total de chaque Bannière sur chaque case, jamais à un wallet : découper ses tokens sur plusieurs wallets n'apporte aucun avantage. Vérification avec 1 milliard de tokens : 0,001 soldat par token fonctionne. La bonding curve puis le pool de liquidité détiennent une grosse part de la supply et ne jouent pas, donc il y aura plutôt 300 000 à 700 000 soldats en jeu, soit quelques centaines par case en moyenne. À 100 000 $ de market cap, un soldat vaut environ 0,10 $ et un achat de 20 $ lève 200 soldats. Un wallet de moins de 1 000 tokens a 0 soldat, ce qui reste négligeable.
 
 ### 2. Ancienneté et bonus vétéran
 
@@ -188,19 +188,23 @@ Un soldat vaut donc ×1 à l'achat et ×2 après 30 jours de détention. L'ancie
 - **Achat** : nouvelle ancienneté = ancienne ancienneté × ancien solde / nouveau solde. Les tokens fraîchement achetés diluent l'ancienneté.
 - **Vente** : l'ancienneté ne change pas, mais les soldats vendus disparaissent (règle 6).
 - **Transfert vers un autre wallet** : le wallet qui reçoit est traité comme un acheteur. Déplacer ses tokens fait donc perdre le bonus vétéran.
+- **Début de saison** : l'ancienneté de tous les joueurs repart de zéro (`begin_season()`) ; elle ne se reporte pas d'une saison à l'autre.
 
-**Force dégressive.** Pour freiner les très gros holders, avec F = soldats × multiplicateur vétéran (arrondi à l'entier inférieur), la force effective vaut F si F ≤ \[10 000\], sinon `seuil + [100] × √(F − seuil)`, arrondie à l'entier inférieur. Exemple : 100 000 → 40 000 ; 1 000 000 → 109 498. La force effective est la seule utilisée : réserve, déploiement, plafond par case, plafond de faction et score. Une seule fonction, en Postgres (`effective_force`) et en TypeScript (`effectiveForce`), qui donnent le même résultat.
+La force d'un joueur reste linéaire : F = soldats × multiplicateur vétéran, arrondi à l'entier inférieur. C'est elle qui compte pour la réserve, le déploiement, le plafond par case et le plafond de faction.
+
+**Force dégressive, par Bannière et par case.** Sur chaque case, on additionne la force de tous les membres d'une Bannière ; ce total T compte pour T si T ≤ \[10 000\], sinon `2 × √(seuil × T) − seuil`, arrondi à l'entier inférieur. La formule est continue au seuil et ne donne jamais plus que T. Exemple : 100 000 → 53 245 ; 1 000 000 → 190 000. Dix wallets à 10 000 sur une case pèsent donc exactement comme un total de 100 000 : diviser ses tokens ne rapporte rien. C'est cette force qui décide du propriétaire de la case et du score. Une seule fonction, en Postgres (`effective_force`, appliquée par la vue `cell_strength`) et en TypeScript (`effectiveForce`, via `bannerStrength`), qui donnent le même résultat.
 
 ### 3. Factions
 
 - Il y a \[5\] factions, les Bannières (voir Direction artistique).
 - À la première connexion, le joueur choisit sa faction. Il peut en changer \[1\] fois par saison ; dans ce cas, tous ses soldats repassent en réserve.
-- Une faction ne peut pas dépasser \[35\] % de la force totale de tous les joueurs inscrits, réserve comprise. Au-delà, elle est fermée aux nouveaux arrivants jusqu'à repasser sous ce seuil. Cela évite qu'un seul clan écrase la saison.
+- Une faction ne peut pas dépasser \[35\] % de la force totale de tous les joueurs inscrits, réserve comprise. Au-delà, elle est fermée aux nouveaux arrivants jusqu'à repasser sous ce seuil. Cela évite qu'un seul clan écrase la saison. Ce plafond ne s'active que si la force totale des joueurs inscrits atteint \[500 000\] (`FACTION_CAP_MIN_FORCE`) : avec peu de joueurs, toutes les Bannières restent ouvertes.
 
 ### 4. Déploiement
 
 - Le joueur répartit sa force entre des cases. Ce qui n'est pas déployé reste en réserve.
-- On peut déployer sur une case neutre ou ennemie seulement si elle touche (par un côté) une case tenue par sa faction. Au début de chaque saison, chaque Bannière reçoit un camp de base de 2 × 2 cases dans sa terre d'origine. Ce camp est imprenable : les autres factions ne peuvent pas y déployer, il appartient toujours à sa Bannière et ne rapporte aucun point. Une faction balayée de la carte garde ainsi un point de départ pour revenir.
+- On peut déployer sur une case neutre ou ennemie seulement si elle touche (par un côté) une case tenue par sa faction. Chaque Bannière a une **Capitale** (le camp de base) de 2 × 2 cases dans sa terre d'origine. Elle est imprenable : les autres factions ne peuvent pas y déployer, elle appartient toujours à sa Bannière et ne rapporte aucun point. Ses membres peuvent toujours s'y déployer et en partir : une faction balayée de la carte garde ainsi un point de départ pour revenir.
+- **Forage** : tous les joueurs, quel que soit leur rang, peuvent prendre une case vide en bordure du territoire de leur Bannière. Le bonus est réservé aux Serfs (1 à \[9\] soldats, soit 1 000 à 9 999 tokens) : quand un Serf prend une case **vide** (sans propriétaire), la case garde le nom de son Serf (`cells.forager_wallet`) jusqu'à ce qu'elle change de mains. Chaque case ainsi fourragée, où le Serf est encore présent et que sa Bannière tient à l'heure pleine, lui rapporte \[1\] Renown personnelle (`player_scores.forage_renown`, comptée aussi dans sa Renown), affichée sous son Champion.
 - Un joueur peut placer au plus \[20 000\] de force sur une même case. Une baleine doit donc s'étaler, et une armée étalée est plus facile à attaquer.
 - Des soldats déployés ou déplacés sont bloqués \[1 h\] sur leur case (« encre humide ») avant de pouvoir être retirés.
 
@@ -217,14 +221,19 @@ Quand le solde d'un joueur baisse sous ce qu'il a déployé, le serveur retire d
 ### 7. Score
 
 - À chaque heure pleine UTC, chaque faction gagne 1 point par case tenue. Une case bonus (tour de guet) vaut \[3\] points.
-- Pour empêcher d'acheter juste avant le calcul et de revendre juste après, le score d'une heure utilise la force **minimale** observée pour chaque joueur pendant cette heure. Le propriétaire de chaque case pour ce tick est recalculé à partir de ces forces minimales, il n'est pas repris de la carte en direct.
-- Score individuel (« Renown ») : les points d'une case sont partagés entre les membres de la faction propriétaire au prorata de leur force sur cette case.
+- **Pondération par le temps** : une case ne rapporte ses points qu'au prorata du temps de détention dans l'heure. Une Bannière qui la tient 10 minutes en marque 10/60. Chaque changement de propriétaire est noté (`cell_holds`) ; l'heure est découpée à chaque changement, et chaque tranche revient à la Bannière qui tenait la case.
+- Pour empêcher d'acheter juste avant le calcul et de revendre juste après, la **dernière tranche** de l'heure (jusqu'à l'heure pleine) revient au propriétaire recalculé à partir de la force **minimale** observée pour chaque joueur pendant cette heure, et non à celui de la carte en direct. Un achat à :59 ne rapporte donc rien.
+- Les points d'une Bannière sont gardés avec 2 décimales (`score_ticks.points`) et affichés arrondis.
+- **Bonus d'outsider** : la Bannière dernière au total des points de la saison avant ce tick marque ×\[1,5\] (`OUTSIDER_MULTIPLIER`). Si plusieurs sont à égalité à la dernière place, toutes en profitent ; si toutes sont à égalité, personne. Le bonus porte sur les points de Bannière, pas sur la Renown.
+- Score individuel (« Renown ») : les points (pondérés par le temps) d'une case sont partagés entre les membres de la faction propriétaire au prorata de leur force sur cette case, plus la Renown du Forage (règle 4).
+- Le calcul existe deux fois et doit rester identique : `score_tick()` en Postgres et `scoreHour()` en TypeScript (`src/lib/game/score.ts`, testé par `tests/season.test.ts`).
 
 ### 8. Saisons
 
+- La Saison I ne commence pas avant le lancement du token. Sa date est dans un seul champ de config, `SEASON_ONE_STARTS_AT` (`config/game.ts`, vide jusqu'au lancement) ; tant qu'il est vide, le site affiche la Saison 0 (« Demo season ») et le compte à rebours dit « Season I begins at launch » ; une fois rempli et l'heure venue, la Saison I s'affiche. La Saison 0 n'ouvre jamais la Saison I d'elle-même : on la planifie dans `/admin`, dont le formulaire est prérempli avec cette date.
 - Une saison dure \[14\] jours et commence le lundi à 17:00 UTC (18:00 à Paris en hiver, 19:00 en été). Toutes les heures du jeu sont stockées et calculées en UTC, puis affichées dans le fuseau du joueur.
 - Le vainqueur est la faction qui a le plus de points **cumulés** sur toute la saison. Il ne suffit pas d'être premier à la dernière heure.
-- Au glas, la carte est archivée dans les Chroniques, la carte est remise à zéro et tous les soldats retournent en réserve. L'ancienneté est conservée.
+- Au glas, la carte est archivée dans les Chroniques, la carte est remise à zéro et tous les soldats retournent en réserve. L'ancienneté repart de zéro au début de la saison suivante.
 - La Bannière gagnante est brodée au Hall of Fame et donne son nom à la carte de la saison suivante. Le top 10 individuel reçoit un badge permanent sur son profil.
 
 ### 9. Événements
@@ -239,7 +248,11 @@ Les événements sont programmés par l'admin et annoncés au moins \[6 h\] à l
 
 ### 10. Comptes exclus
 
-Le pool de liquidité, la bonding curve pump.fun, le wallet du développeur et les adresses d'exchanges connues ne peuvent pas jouer. Le wallet du développeur est publié sur la page des règles.
+Le pool de liquidité, la bonding curve pump.fun, le wallet du développeur, les wallets du bundle de lancement et les adresses d'exchanges connues ne peuvent pas jouer. Ils sont listés dans `EXCLUDED_WALLETS` (`config/game.ts`, « excludedWallets », rempli au lancement) : ces wallets n'ont ni soldats, ni Champion, ne deviennent jamais King et n'apparaissent dans aucun classement (ranking, page de Bannière, Chroniques, badges, Chronique du Moine). À chaque lecture de solde, un wallet de la liste est exclu en base (`is_excluded`). Le wallet du développeur et toute la liste sont publiés sur la page des règles (règle 10).
+
+### 11. La Chronique du Moine
+
+À chaque heure pleine, `score_tick()` enregistre les faits réels de l'heure dans `monk_chronicle` (cases prises par Bannière, batailles gagnant/perdant, points, bannière outsider, meilleur joueur de l'heure, Kings et nouveaux Kings, Bannière en tête). `monkLine()` (`src/lib/game/monk.ts`) en tire une ligne d'anglais médiéval stylisé, déterministe : aucun chiffre n'est inventé, les adresses sont tronquées (7xQ…f2). Les 20 dernières lignes sont sur `/chronicle` (parchemin enluminé), les 3 dernières dans un encadré sous la carte. `postMonkLine()` peut poster chaque ligne sur X ; il est désactivé (`MONK_X_ENABLED = false`) jusqu'à la création du compte du moine, puis appelé par la tâche des 10 minutes avec `MONK_X_BEARER_TOKEN`.
 
 ## Pages et écrans
 
@@ -253,8 +266,9 @@ Le site compte 7 pages publiques et 1 page admin. La carte est le cœur du produ
 | Faction | `/banner/[name]` | Territoire, membres, top contributeurs, historique des points de la saison, lien vers le Telegram de la faction | Non |
 | Classement | `/ranking` | Factions (points de la saison) et joueurs (Renown), affichés en bannières qui descendent plus ou moins bas selon les points | Non |
 | Mon Écu | `/me` | Soldats, force, ancienneté, bonus vétéran, cases tenues, Renown, badges | Oui |
-| Chroniques | `/archive` | Les pages des saisons passées en lecture seule, avec la faction gagnante et le top 10 | Non |
-| Règles | `/rules` | Les règles en une page illustrée, le wallet du développeur, l'avertissement sur les risques | Non |
+| Chroniques | `/archive` | Les pages des saisons passées en lecture seule, avec la faction gagnante et le top 10. La Saison 0 est étiquetée « Demo season » ; les wallets `DEMO…` et exclus n'apparaissent ni dans les tops ni au Hall of Fame, qui classe les Bannières par nombre de victoires (la dernière gagnante d'abord à égalité) | Non |
+| Chronique du Moine | `/chronicle` | Les 20 dernières lignes du Moine, une par glas, sur un parchemin enluminé | Non |
+| Règles | `/rules` | Les règles en une page illustrée, le wallet du développeur et la liste des wallets exclus, l'avertissement sur les risques | Non |
 | La Dîme (la Chapelle) | `/tithe` | Où vont les frais créateur : 10 % au World Monuments Fund, 90 % rachetés et brûlés, chaque dimanche, on-chain (voir « La Dîme » ci-dessous) | Non |
 | Admin | `/admin` | Création des saisons, programmation des événements, réglage des paramètres, liste des comptes exclus | Wallet admin uniquement |
 
@@ -262,8 +276,8 @@ Le site compte 7 pages publiques et 1 page admin. La carte est le cœur du produ
 
 - **En haut** : nom de la saison et temps restant, puis la rangée des 5 bannières, qui est le classement : triées par points, le rang (I à V) au-dessus de chacune, « pts · +x/h » sous son nom, et le lien « Full ranking → ». Rangée basse (116 px) ; sur mobile, elle défile de côté.
 - **La carte prend toute sa colonne** : c'est le jeu, elle passe avant tout. Le cadre garde ses proportions et s'élargit jusqu'au bord de sa colonne ; sa hauteur ne dépasse jamais celle de la fenêtre (moins une petite marge), pour que tout le cadre tienne à l'écran une fois atteint. Sur une fenêtre basse, les rangées du haut défilent ; sur un écran 1440 × 900, tout le cadre reste visible sans défiler.
-- **La saison affichée** a une seule source, `src/lib/season.ts` (drapeau `LAUNCHED` de la config) : avant le lancement, l'en-tête, le bandeau de guerre, la Chronique, le cartouche et le classement montrent « Season 0 · The Proving Grounds », la guerre n'a pas commencé et la Chronique n'a pas de ligne « Season I began ».
-- **À droite (ordinateur)** : une page de manuscrit de 340 px dans le cadre enluminé `public/ornaments/panel_frame.webp` (bordure CSS en 9 parties : les bêtes et les arches des coins ne s'étirent jamais, seules les vignes des côtés suivent la hauteur ; bordure fine, 70/30/74/30 px, 46/20/48/20 px sur mobile ; le parchemin passe sous le cadre jusqu'à ~45 % de sa largeur, sans vide sombre entre eux ; le contenu défile à l'intérieur, barre de défilement fine sépia, le cadre reste fixe), du même papier que le War Council, jamais plus haute que la carte (son haut et son pied alignés sur le cadre ; ce qui dépasse défile à l'intérieur). En haut de « My Army », le **Champion** (`Champion.tsx`, affichage seulement) : un personnage selon le rang du wallet, d'après son solde de $WERGILD. Les rangs sont Serf (1 000 – 9 999), Levy (10 000 – 99 999), Man-at-arms (100 000 – 999 999), Knight (1 M – 9,9 M) et Lord (10 M et plus). Le King est le plus gros holder de chaque Bannière, un seul par Bannière (`/api/me`, champ `king`, wallets exclus mis à part). Chaque rang a son image peinte (`public/champions/1-serf.webp` … `6-king.webp`), dans un cadre de 220 px de haut, en `object-fit: contain`, ancrée en bas (les pieds alignés). Derrière, une arche à la couleur de la Bannière (variable CSS `--banner`) à 25 % d'opacité. Si une image manque, le dessin provisoire (`ChampionFigures.tsx`) la remplace. Sous le personnage, le nom du rang, puis « X tokens to [rang suivant] ». Les animations n'utilisent que transform et opacity :
+- **La saison affichée** a une seule source, `src/lib/season.ts` (date `SEASON_ONE_STARTS_AT` de la config) : avant le lancement, l'en-tête, le bandeau de guerre, la Chronique, le cartouche et le classement montrent « Season 0 · The Proving Grounds », la guerre n'a pas commencé et la Chronique n'a pas de ligne « Season I began ».
+- **À droite (ordinateur)** : une page de manuscrit de 340 px dans le cadre enluminé `public/ornaments/panel_frame.webp` (bordure CSS en 9 parties : les bêtes et les arches des coins ne s'étirent jamais, seules les vignes des côtés suivent la hauteur ; bordure fine, 70/30/74/30 px, 46/20/48/20 px sur mobile ; le parchemin passe sous le cadre jusqu'à ~45 % de sa largeur, sans vide sombre entre eux ; le contenu défile à l'intérieur, barre de défilement fine sépia, le cadre reste fixe), du même papier que le War Council, jamais plus haute que la carte (son haut et son pied alignés sur le cadre ; ce qui dépasse défile à l'intérieur). En haut de « My Army », le **Champion** (`Champion.tsx`, affichage seulement) : un personnage selon le rang du wallet, d'après son solde de $WERGILD. Les rangs sont Serf (1 000 – 9 999), Levy (10 000 – 99 999), Man-at-arms (100 000 – 999 999), Knight (1 M – 9,9 M) et Lord (10 M et plus). Le King est le plus gros holder de chaque Bannière, un seul par Bannière (`/api/me`, champ `king`, wallets exclus mis à part). Chaque rang a son image peinte (`public/champions/1-serf.webp` … `6-king.webp`), dans un cadre de 220 px de haut, en `object-fit: contain`, ancrée en bas (les pieds alignés). Derrière, une arche à la couleur de la Bannière (variable CSS `--banner`) à 25 % d'opacité. Si une image manque, le dessin provisoire (`ChampionFigures.tsx`) la remplace. Sous le personnage, le nom du rang, puis « X tokens to [rang suivant] », puis la Renown de la saison (« · Y from Forage » s'il y en a) et, pour un Serf, « A Serf earns Renown for each empty field foraged and held ». Un wallet exclu n'a pas de Champion. Les animations n'utilisent que transform et opacity :
   - au repos, une respiration (scaleY 1 → 1,015 depuis le bas, 4 s) ;
   - au survol, le personnage monte de 4 px et penche de −1° (250 ms), et une ombre dorée apparaît sous ses pieds ;
   - pour Knight, Lord et King, un reflet doré diagonal traverse le personnage toutes les 6 s, découpé par un masque de la même image ;
@@ -272,7 +286,7 @@ Le site compte 7 pages publiques et 1 page admin. La carte est le cœur du produ
   Tout s'arrête hors écran ou onglet caché, et rien ne bouge avec `prefers-reduced-motion`. Images en lazy ; seuls le rang actuel et le suivant sont préchargés. Les lignes du registre en dessous sont un cran plus petites. Pas de cartes à coins arrondis : les chiffres sont des lignes de registre (libellé en petites capitales à gauche, valeur à droite, filets sépia). Sous 1280 px, elle passe sous la carte ; sur mobile aussi, et la case choisie s'ouvre dans une feuille en bas de l'écran.
 - **Clic sur une case** : propriétaire, force de chaque faction présente, mes soldats sur la case, et les ordres « Deploy », « Withdraw » (et « Move ») en mots soulignés à l'encre, l'actif marqué d'un petit point de cire rouge, avec un curseur de quantité. Le bouton d'action est en cire rouge sombre, lettres dorées, coins carrés.
 - **Autour de la carte, rien dessus** : les filtres « My cells », « Contested », « Events » sont trois signets de tissu qui pendent du bas du cadre, comme des marque-pages sortant du livre (lie-de-vin #6E1F23, bleu ardoise #2F4558, vert sombre #2E4A34), deux à gauche du cartouche et un à droite : leur haut passe derrière le cadre, ils pendent d'environ 80 px, avec une queue d'aronde et le libellé en capitales dorées à la verticale. Le signet actif descend de 18 px de plus, un peu plus clair ; au survol, 6 px (150 ms). Sur mobile : une rangée de trois signets courts sous la carte. Le bouton de capture est en haut à droite de la rangée des bannières (sur mobile, à côté des signets). Les boutons de zoom sont de petits sceaux dorés ronds dans le cadre, en bas à droite. En plein écran, les filtres passent sur une languette dans le cadre. Le cadre est centré dans sa colonne.
-- **Sous la carte** : le War Council sur toute la largeur (centré, 900 px au plus), sous un ornement. Le bloc « The War » a disparu : la rangée des bannières fait le classement.
+- **Sous la carte** : l'encadré « The Monk's Chronicle » (les 3 dernières lignes, lien vers `/chronicle`), puis le War Council sur toute la largeur (centré, 900 px au plus), sous un ornement. Le bloc « The War » a disparu : la rangée des bannières fait le classement.
 - **Fil des événements** sous la carte : les 5 derniers, sur une ligne (« The Goblins took E-8 · 3 min ago ») ; sur mobile, en liste sous les signets.
 - **Survol d'une case** (ordinateur) : une ligne, « E-8 · held by The Goblins · 623 vs 410 The Wretches ».
 - **Événements sur la carte** : un sceau de cire (rouge pour la Peste, or pour le Tribut) épinglé au-dessus de la zone, avec une étiquette de parchemin (nom et compte à rebours lisible), de taille constante à l'écran.
@@ -336,15 +350,17 @@ La base compte 10 tables. La force par case et par faction n'est pas stockée : 
 | `players` | wallet (clé), faction\_id, balance, age\_days, force, reserve, faction\_switches, is\_excluded, created\_at | Une ligne par wallet connecté |
 | `factions` | id, name, color, base\_x, base\_y | 5 lignes fixes |
 | `seasons` | id, number, starts\_at, ends\_at, status, winner\_faction\_id | Une seule saison active à la fois |
-| `cells` | id, season\_id, x, y, kind (normal, bonus, bridge, blocked), owner\_faction\_id, contested | 1 440 lignes par saison |
+| `cells` | id, season\_id, x, y, kind (normal, bonus, bridge, blocked), owner\_faction\_id, contested, forager\_wallet | 1 440 lignes par saison |
+| `cell_holds` | cell\_id, season\_id, owner\_faction\_id, prev\_faction\_id, since | Chaque changement de propriétaire (score pondéré par le temps, Chronique) ; serveur seulement |
+| `monk_chronicle` | season\_id, hour, facts (jsonb), posted\_at | Les faits de chaque heure, pour la Chronique du Moine ; lecture publique |
 | `deployments` | wallet, cell\_id, season\_id, force, locked\_until | Clé unique (wallet, cell\_id) |
 | `balance_history` | wallet, balance, observed\_at | Sert au calcul de la force minimale horaire |
-| `score_ticks` | season\_id, faction\_id, hour, points | Une ligne par faction et par heure |
-| `player_scores` | season\_id, wallet, renown | Mis à jour à chaque tick |
+| `score_ticks` | season\_id, faction\_id, hour, points (2 décimales) | Une ligne par faction et par heure |
+| `player_scores` | season\_id, wallet, renown, forage\_renown | Mis à jour à chaque tick |
 | `events` | id, season\_id, type, zone (x, y, w, h), announced\_at, starts\_at, ends\_at | Programmés depuis /admin |
 | `auth_nonces` | wallet, nonce, expires\_at | Nonce à usage unique, valable 5 min |
 
-Vue `cell_strength` : pour chaque case, la somme de force par faction. Le propriétaire de la case est recalculé dans la même transaction que chaque déploiement ou retrait.
+Vue `cell_strength` : pour chaque case, la force de chaque faction, c'est-à-dire `effective_force` de la somme de ses membres (règle 2). Le propriétaire de la case est recalculé dans la même transaction que chaque déploiement ou retrait.
 
 ### API
 
@@ -367,7 +383,7 @@ Chaque action de jeu (`deploy`, `withdraw`, `move`) passe par une fonction Postg
 
 ### Fichier de config
 
-Tous les paramètres entre crochets des règles vivent dans `config/game.ts` : `TOKENS_PER_SOLDIER`, `VETERAN_MAX_DAYS`, `DIMINISHING_THRESHOLD`, `DIMINISHING_COEF`, `MAX_FORCE_PER_CELL`, `COOLDOWN_MINUTES`, `FACTION_CAP_PCT`, `SEASON_DAYS`, `BONUS_CELL_POINTS`, `GRID_W`, `GRID_H`, `TOKEN_MINT`, FACTION\_TELEGRAM\_LINKS, `EXCLUDED_WALLETS`.
+Tous les paramètres entre crochets des règles vivent dans `config/game.ts` : `TOKENS_PER_SOLDIER`, `VETERAN_MAX_DAYS`, `DIMINISHING_THRESHOLD`, `MAX_FORCE_PER_CELL`, `COOLDOWN_MINUTES`, `FACTION_CAP_PCT`, `SEASON_DAYS`, `BONUS_CELL_POINTS`, `OUTSIDER_MULTIPLIER`, `FACTION_CAP_MIN_FORCE`, `SERF_MAX_SOLDIERS`, `FORAGE_RENOWN`, `SEASON_ONE_STARTS_AT`, `GRID_W`, `GRID_H`, `TOKEN_MINT`, FACTION\_TELEGRAM\_LINKS, `EXCLUDED_WALLETS`, `CHRONICLE_PAGE_LINES`, `CHRONICLE_MAP_LINES`, `MONK_X_ENABLED`.
 
 ## Anti-triche et sécurité
 
@@ -376,7 +392,8 @@ Le risque principal est qu'un même token compte deux fois. Les règles du jeu e
 | Attaque | Parade |
 | --- | --- |
 | Déployer avec le wallet A, envoyer les tokens au wallet B, redéployer avec B | Le webhook retire les soldats de A en quelques secondes. Chaque déploiement relit aussi le solde on-chain avant d'écrire. Et B arrive sans ancienneté, donc avec une force divisée par deux au mieux |
-| Acheter juste avant le calcul du score, revendre juste après | Le score utilise la force minimale de l'heure écoulée |
+| Acheter juste avant le calcul du score, revendre juste après | Le score est pondéré par le temps de détention, et la dernière tranche de l'heure utilise la force minimale de l'heure écoulée |
+| Diviser ses tokens sur plusieurs wallets | La force dégressive s'applique au total de la Bannière sur chaque case : aucun gain. Plusieurs wallets peuvent empiler plus de 20 000 sur une même case : c'est accepté, les rendements dégressifs par Bannière suffisent |
 | Spammer des déplacements pour harceler une faction | Cooldown de 1 h et limite de \[30\] actions par minute et par wallet |
 | Envoyer deux déploiements en même temps pour dépasser sa réserve | Verrou sur la ligne du joueur dans la transaction Postgres |
 | Rejouer une signature volée | Nonce à usage unique, expiré au bout de 5 minutes |

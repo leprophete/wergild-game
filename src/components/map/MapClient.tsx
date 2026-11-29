@@ -28,6 +28,7 @@ import { GuideCard, canDeployOn, deployTargets, useFirstDeployGuide } from "./Gu
 import { play } from "@/lib/sound";
 import { MiniBanners, TopBar } from "./TopBar";
 import { WarCouncil } from "./WarCouncil";
+import { MonkBox } from "./MonkBox";
 import { CellPanel, ChooseBannerCard, HomelandCard, MyArmy, SpectatorCard } from "./SidePanel";
 import { useSession } from "@/components/wallet/SessionProvider";
 import { WarFeed } from "./ActivityFeed";
@@ -291,6 +292,9 @@ export default function MapClient() {
             ageDays: account.ageDays,
             tokens: Number(BigInt(account.balance) / BigInt(10) ** BigInt(TOKEN_DECIMALS)),
             king: account.king,
+            excluded: account.excluded,
+            renown: account.renown,
+            forageRenown: account.forageRenown,
           }
         : null
       : world.player && demoPlayer(world.player);
@@ -847,6 +851,8 @@ export default function MapClient() {
 
       {/* under the map: the War Council, full width (centred), under an ornament */}
       <section className="relative z-[1] px-3 pb-10 pt-2 md:px-6">
+        {/* the Monk's three latest lines (live war only) */}
+        {!full && <MonkBox live={live} />}
         {council && (
           <div className="mx-auto max-w-[900px]">
             <Divider className="!my-6 !w-[220px]" />

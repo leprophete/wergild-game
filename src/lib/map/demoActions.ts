@@ -12,11 +12,11 @@ import { resolveOwner, type CellState } from "./state";
 export function deployBlocker(cells: CellState[], id: number, faction: FactionId): string | null {
   const sc = STATIC_CELLS[id];
   if (sc.kind === "blocked") return "Water cannot be held.";
-  if (sc.baseOf && sc.baseOf !== faction) return "This base camp is impregnable.";
+  if (sc.baseOf && sc.baseOf !== faction) return "This Capital is impregnable.";
   const c = cells[id];
   if (c.owner === faction) return null;
-  if (neighbors(id).some((n) => cells[n].owner === faction)) return null;
-  return "Your Banner holds no adjacent cell.";
+  if (!neighbors(id).some((n) => cells[n].owner === faction)) return "Your Banner holds no adjacent cell.";
+  return null;
 }
 
 export function maxDeployable(c: CellState, reserve: number) {

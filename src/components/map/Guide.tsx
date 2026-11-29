@@ -8,8 +8,8 @@ import type { CellState } from "@/lib/map/state";
 
 /**
  * Where a Banner may deploy right now (rule 4): its own cells, and the cells touching them
- * by a side — never water, never another Banner's base camp. The guide lights up the
- * targets of the first deployment: the cells next to your land, and your own base camp.
+ * by a side — never water, never another Banner's Capital. The guide lights up the targets of the first deployment: the
+ * cells next to your land, and your own Capital.
  */
 export function deployTargets(cells: CellState[], faction: FactionId): number[] {
   const out: number[] = [];
