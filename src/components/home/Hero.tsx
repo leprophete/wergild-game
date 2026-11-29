@@ -112,12 +112,19 @@ export function BannerStrip({ payload }: { payload: MapPayload | null }) {
         {open && <span aria-hidden className="h-1.5 w-1.5 animate-pulse rounded-full bg-[#c0392b]" />}
         {open ? "Live · the war for the map" : "The war begins at launch"}
       </div>
-      <ul className="-mx-4 flex snap-x gap-1 overflow-x-auto px-4 pb-1 [scrollbar-width:none] sm:mx-0 sm:justify-center sm:gap-7 sm:overflow-visible sm:px-0">
-        {ranked.map((f) => (
-          <li key={f.id} className="flex w-[96px] shrink-0 snap-center flex-col items-center text-center sm:w-[124px]">
-            <span className="flex h-[14px] items-end">{f.id === leader && <Crown className="h-[12px] w-[24px]" />}</span>
-            <img src={f.banner} alt="" draggable={false} className="h-[84px] w-auto drop-shadow-[0_4px_6px_rgba(0,0,0,0.7)] sm:h-[104px]" />
-            <span className="mt-1 whitespace-nowrap font-display text-[10px] tracking-[0.04em] text-parchment/90 sm:text-[12px]">{f.name}</span>
+      <ul className="-mx-4 flex snap-x gap-1 overflow-x-auto px-4 pb-1 [scrollbar-width:none] sm:mx-0 sm:justify-center sm:gap-6 sm:overflow-visible sm:px-0">
+        {ranked.map((f, i) => (
+          <li key={f.id} className="flex w-[112px] shrink-0 snap-center flex-col items-center text-center sm:w-[150px]">
+            <span className="flex h-[16px] items-end">{f.id === leader && <Crown className="h-[14px] w-[28px]" />}</span>
+            {/* they sway in the wind, as on the map; each its own beat */}
+            <img
+              src={f.banner}
+              alt=""
+              draggable={false}
+              style={{ animationDelay: `${-i * 1.3}s` }}
+              className="banner-sway h-[130px] w-auto drop-shadow-[0_6px_8px_rgba(0,0,0,0.7)] sm:h-[180px]"
+            />
+            <span className="mt-2 whitespace-nowrap font-display text-[10px] tracking-[0.04em] text-parchment/90 sm:text-[12px]">{f.name}</span>
             {open && payload ? (
               <span
                 className="whitespace-nowrap font-book text-[13px] leading-tight text-parchment/85 sm:text-[14px]"
@@ -184,7 +191,7 @@ export default function Hero({ payload }: { payload: MapPayload | null }) {
     >
       <div className="flex flex-col items-center">
         <Grimoire payload={payload} opening={opening} onOpen={open} />
-        <p className="mt-5 font-book text-[13px] italic text-parchment/55 md:text-[14px]">“Every token has a price in blood.”</p>
+        <p className="mt-10 font-book text-[13px] italic text-parchment/55 md:mt-14 md:text-[14px]">“Every token has a price in blood.”</p>
       </div>
 
       <div className="flex flex-col items-center gap-4 text-center md:items-start md:text-left">
