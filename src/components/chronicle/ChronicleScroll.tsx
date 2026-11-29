@@ -119,6 +119,11 @@ export default function ChronicleScroll({ entries, demo, notice }: { entries: Sc
         {/* eslint-disable-next-line @next/next/no-img-element -- fixed-ratio pieces of one picture */}
         <img src="/chronicle/scroll-top.webp" alt="" width={1000} height={224} className="chron-roll-top" />
         <div className="chron-roll-middle">
+          {/* the title, written on the top of the roll (pulled up into its parchment) */}
+          <header className="chron-head">
+            <h1 className="chron-title">The Chronicle</h1>
+            <p className="chron-subtitle">At every knell, one line. Nothing is written that did not happen.</p>
+          </header>
           {shown.length > 1 && (
             <a href="#first-knell" className="chron-first">
               Read from the first knell ↑

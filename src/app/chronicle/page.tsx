@@ -72,12 +72,7 @@ export default async function ChroniclePage() {
 
   return (
     <PageShell>
-      <header className="text-center">
-        <h1 className="font-display text-2xl tracking-[0.2em] text-gold">THE CHRONICLE</h1>
-        <p className="mt-1 font-book text-lg italic text-parchment/70">At every knell, one line. Nothing is written that did not happen.</p>
-      </header>
-
-      <div className={`mt-6 ${fellSC.variable}`}>
+      <div className={`-mt-7 ${fellSC.variable}`}>
         <ChronicleScroll
           entries={entries}
           demo={demo}

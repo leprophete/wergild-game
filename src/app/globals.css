@@ -1334,6 +1334,7 @@ html[data-turn="fade"]::view-transition-new(root) {
 }
 .chron-roll {
   position: relative;
+  container-type: inline-size;
   display: flex;
   flex-direction: column;
   width: 100%;
@@ -1347,9 +1348,9 @@ html[data-turn="fade"]::view-transition-new(root) {
   width: 100%;
   height: auto;
 }
+/* no z-index: the title inside it may rise above the top piece */
 .chron-roll-middle {
   position: relative;
-  z-index: 0;
   margin-top: -5.7%;
   padding: 7% 27% 7.5% 29%;
   background: url("/chronicle/scroll-middle.webp") center top / 100% auto repeat-y;
@@ -1373,6 +1374,34 @@ html[data-turn="fade"]::view-transition-new(root) {
   }
 }
 
+/* the title on the top piece's parchment: pulled up out of the middle (cqw = % of the roll's
+   width), centred on the parchment (15%–85% of the width, past the text's own margins) */
+.chron-head {
+  position: relative;
+  z-index: 2;
+  margin: -10.5cqw -12cqw 3cqw -14cqw;
+  text-align: center;
+}
+.chron-title {
+  color: #8e1b1b;
+  font: 600 clamp(19px, 4.6cqw, 36px) / 1.05 var(--font-display);
+  letter-spacing: 0.12em;
+}
+.chron-subtitle {
+  margin-top: 0.35em;
+  color: #3a2a1a;
+  font-family: var(--font-book);
+  font-size: clamp(12px, 2.1cqw, 16px);
+  font-style: italic;
+  line-height: 1.3;
+  opacity: 0.85;
+}
+/* phones: the top piece's vines come closer; the subtitle keeps to the text's column */
+@media (max-width: 640px) {
+  .chron-subtitle {
+    margin: 0.35em 11cqw 0 12cqw;
+  }
+}
 .chron-first {
   position: sticky;
   top: 0.75rem;

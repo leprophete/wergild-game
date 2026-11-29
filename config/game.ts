@@ -86,7 +86,13 @@ export const GRID_W = 48;
 export const GRID_H = 30;
 
 // Chain
+/** The mint whose balances are read (devnet test token until launch). Never shown as "the contract". */
 export const TOKEN_MINT = process.env.NEXT_PUBLIC_TOKEN_MINT ?? "";
+/**
+ * The $WERGILD contract address shown on the home page (with a copy button), set by hand at launch.
+ * While empty: no address, and no "Mint revoked" / "Dev wallets public" badges.
+ */
+export const CONTRACT_ADDRESS: string = "";
 /** Rule 10 — the developer's wallet, published on /rules (set at launch). */
 export const DEV_WALLET = process.env.NEXT_PUBLIC_DEV_WALLET ?? "";
 /**
