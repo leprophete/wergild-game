@@ -19,6 +19,108 @@ const FADE_MS = 300;
 
 type Opening = "swing" | "fade" | null;
 
+/** Whether the hero is worth animating: on screen, in a visible tab. */
+function useOnScreen(ref: React.RefObject<HTMLElement | null>) {
+  const [seen, setSeen] = useState(true);
+  const [shown, setShown] = useState(true);
+  useEffect(() => {
+    const el = ref.current;
+    if (!el) return;
+    const io = new IntersectionObserver(([e]) => setSeen(e.isIntersecting));
+    io.observe(el);
+    const vis = () => setShown(document.visibilityState === "visible");
+    vis();
+    document.addEventListener("visibilitychange", vis);
+    return () => {
+      io.disconnect();
+      document.removeEventListener("visibilitychange", vis);
+    };
+  }, [ref]);
+  return seen && shown;
+}
+
+interface Mote {
+  x: number;
+  y: number;
+  r: number;
+  vy: number;
+  phase: number;
+  a: number;
+}
+
+/**
+ * Dust in the beams: at most 20 tiny gold motes (10 on phones), rising and drifting slowly, kept
+ * inside the cone of light (narrow at the top, wide at the foot). 30 frames a second at most;
+ * nothing drawn while paused, nothing at all with prefers-reduced-motion.
+ */
+function DivineDust({ active }: { active: boolean }) {
+  const ref = useRef<HTMLCanvasElement>(null);
+  useEffect(() => {
+    const canvas = ref.current;
+    if (!canvas || !active) return;
+    if (window.matchMedia("(prefers-reduced-motion: reduce)").matches) return;
+    const ctx = canvas.getContext("2d");
+    if (!ctx) return;
+    const count = window.matchMedia("(max-width: 767px)").matches ? 10 : 20;
+    let w = 0;
+    let h = 0;
+    const size = () => {
+      const dpr = Math.min(window.devicePixelRatio || 1, 2);
+      w = canvas.clientWidth;
+      h = canvas.clientHeight;
+      canvas.width = Math.round(w * dpr);
+      canvas.height = Math.round(h * dpr);
+      ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+    };
+    size();
+    const ro = new ResizeObserver(size);
+    ro.observe(canvas);
+    // half-width of the cone at height y: a fifth of the width at the top, almost all of it below
+    const half = (y: number) => (w / 2) * (0.2 + 0.75 * (y / h));
+    const spawn = (anywhere: boolean): Mote => {
+      const y = anywhere ? Math.random() * h : h * (0.85 + Math.random() * 0.15);
+      return {
+        y,
+        x: w / 2 + (Math.random() * 2 - 1) * half(y) * 0.9,
+        r: 0.5 + Math.random() * 1.1,
+        vy: 5 + Math.random() * 9,
+        phase: Math.random() * Math.PI * 2,
+        a: 0.35 + Math.random() * 0.45,
+      };
+    };
+    const motes = Array.from({ length: count }, () => spawn(true));
+    let raf = 0;
+    let last = 0;
+    const frame = (t: number) => {
+      raf = requestAnimationFrame(frame);
+      if (t - last < 33) return; // 30 fps at most
+      const dt = last ? Math.min((t - last) / 1000, 0.1) : 0;
+      last = t;
+      ctx.clearRect(0, 0, w, h);
+      for (let i = 0; i < motes.length; i++) {
+        const m = motes[i];
+        m.y -= m.vy * dt;
+        m.x += Math.sin(t / 2400 + m.phase) * 6 * dt;
+        if (m.y < 0 || Math.abs(m.x - w / 2) > half(m.y)) motes[i] = spawn(false);
+        // they fade in at the foot of the beams and out towards the top
+        const fade = Math.min(1, m.y / (h * 0.25), (h - m.y) / (h * 0.12));
+        ctx.globalAlpha = Math.max(0, m.a * fade);
+        ctx.fillStyle = "#f3d58c";
+        ctx.beginPath();
+        ctx.arc(m.x, m.y, m.r, 0, Math.PI * 2);
+        ctx.fill();
+      }
+    };
+    raf = requestAnimationFrame(frame);
+    return () => {
+      cancelAnimationFrame(raf);
+      ro.disconnect();
+      ctx.clearRect(0, 0, w, h);
+    };
+  }, [active]);
+  return <canvas ref={ref} aria-hidden className="divine-dust" />;
+}
+
 /** Opening the grimoire: the front board swings open on its spine, then the map. One at a time. */
 function useOpenGrimoire() {
   const router = useRouter();
@@ -44,9 +146,20 @@ function Grimoire({ payload, opening, onOpen }: { payload: MapPayload | null; op
   const season = payload ? shownSeason(payload.season) : null;
   const seasonNumber = season?.number ?? null;
   const seasonName = season?.name ?? null;
+  const stage = useRef<HTMLDivElement>(null);
+  const active = useOnScreen(stage);
   return (
-    <div className={`grimoire-stage ${opening === "fade" ? "is-fading" : ""}`}>
+    <div ref={stage} className={`grimoire-stage ${opening === "fade" ? "is-fading" : ""} ${active ? "" : "is-paused"}`}>
+      {/* the divine light: beams from above the screen, the halo, the dust in the beams */}
+      <div aria-hidden className="divine-rays">
+        {[0, 1, 2, 3, 4].map((i) => (
+          <span key={i} className="divine-ray">
+            <span />
+          </span>
+        ))}
+      </div>
       <div aria-hidden className="grimoire-glow" />
+      <DivineDust active={active} />
       <div className="grimoire-float">
         {/* data-no-turn: the cover opens first, then the map (no page-turn transition) */}
         <a
@@ -74,8 +187,12 @@ function Grimoire({ payload, opening, onOpen }: { payload: MapPayload | null; op
             {/* the front board, hinged on the spine: outside (the title gilt-stamped) and inside */}
             <span className="grimoire-cover">
               <span className="grimoire-face grimoire-front">
+                {/* the light from above falling on the board */}
+                <span aria-hidden className="grimoire-sheen" />
                 <span className="grimoire-panel">
-                  <span className="grimoire-gilt font-display text-[calc(var(--bw)*0.064)] font-bold tracking-[0.06em]">$WERGILD</span>
+                  <span className="grimoire-title">
+                    <span className="grimoire-gilt font-display text-[calc(var(--bw)*0.064)] font-bold tracking-[0.06em]">$WERGILD</span>
+                  </span>
                   <svg viewBox="0 0 120 14" aria-hidden className="mt-[4%] w-[78%] text-[#c9a24b]/80" fill="none" stroke="currentColor" strokeWidth="1.1">
                     <path d="M4 7h40M76 7h40M50 7c3-5 17-5 20 0c-3 5-17 5-20 0z" />
                     <circle cx="60" cy="7" r="1.8" fill="currentColor" />
