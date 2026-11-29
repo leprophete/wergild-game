@@ -8,8 +8,10 @@ import SoundToggle from "@/components/SoundToggle";
 import ChapelFooter from "@/components/ChapelFooter";
 
 
-const cinzel = Cinzel({ subsets: ["latin"], weight: ["400", "600", "700"], variable: "--nf-cinzel" });
-// the variable font (no weight list): Google serves it from plain URLs (static instances come as "l/font?kit=" URLs, which Turbopack cannot load)
+// Both are the variable fonts (no weight list): Google serves them from plain .woff2 URLs. Static
+// instances (a weight list) may come as "l/font?kit=" URLs without extension, which next/font cannot
+// load: the Vercel build of 8bb6d54 failed on Cinzel that way. Cinzel 400–900 covers the 400/600/700 used.
+const cinzel = Cinzel({ subsets: ["latin"], variable: "--nf-cinzel" });
 const book = EB_Garamond({ subsets: ["latin"], style: ["normal", "italic"], variable: "--nf-book" });
 
 export const metadata: Metadata = {
