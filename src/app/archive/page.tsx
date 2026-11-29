@@ -14,7 +14,7 @@ import { getSessionWallet } from "@/lib/auth/session";
 import { roman } from "@/lib/roman";
 import { archiveSeasonLabel, shownSeason } from "@/lib/season";
 
-export const metadata: Metadata = { title: "The Chronicles — $WERGILD" };
+export const metadata: Metadata = { title: "The Archive — $WERGILD" };
 // "Your chronicle" depends on who is signed in
 export const dynamic = "force-dynamic";
 
@@ -100,7 +100,7 @@ export default async function ArchivePage() {
     <PageShell>
       <div className="mx-auto max-w-4xl">
         <header className="text-center">
-          <h1 className="font-display text-2xl tracking-[0.2em] text-gold">THE CHRONICLES</h1>
+          <h1 className="font-display text-2xl tracking-[0.2em] text-gold">THE ARCHIVE</h1>
         </header>
         <Lore className="mx-auto mt-5 max-w-2xl text-[16px]">
           Here are kept the seasons of the war. When the knell tolls, the map is rolled, sealed in its winner&apos;s wax and
@@ -144,7 +144,7 @@ export default async function ArchivePage() {
         {/* the sealed seasons */}
         <section aria-label="Sealed seasons" className="mt-12 space-y-12">
           {failed ? (
-            <p className="text-center font-book italic text-parchment/60">The Chronicles could not be opened. Try again in a moment.</p>
+            <p className="text-center font-book italic text-parchment/60">The Archive could not be opened. Try again in a moment.</p>
           ) : seasons.length === 0 ? (
             <p className="text-center font-book text-lg italic text-parchment/60">No season has been sealed yet. The first knell will fill this shelf.</p>
           ) : (
@@ -213,7 +213,7 @@ export default async function ArchivePage() {
                 YOUR CHRONICLE
               </h2>
               {mine.length === 0 ? (
-                <p className="mt-3 text-center font-book italic text-parchment/60">Your name is not in the Chronicles yet. Swear to a Banner and take a field.</p>
+                <p className="mt-3 text-center font-book italic text-parchment/60">Your name is not in the Archive yet. Swear to a Banner and take a field.</p>
               ) : (
                 <ol className="mt-3">
                   {mine.map((l) => {

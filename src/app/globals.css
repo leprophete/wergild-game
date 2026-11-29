@@ -1321,3 +1321,178 @@ html[data-turn="fade"]::view-transition-new(root) {
     transform: none;
   }
 }
+
+/* ---------- The Chronicle: the Monk's roll (/chronicle) ----------
+   Three pieces of one 1000 px wide picture. Margins and paddings in % are shares of the roll's
+   width, so the overlaps stay true at every size: the middle slides 5.7% under the top, the
+   bottom 4.4% over the middle. The text keeps clear of the vines, measured on scroll-middle.webp:
+   they reach 25.7% of the width on the left and start at 75.8% on the right (the parchment is a
+   little off-centre), hence 29% (room for the escutcheon) and 27%. */
+.chron-layout {
+  display: flex;
+  justify-content: center;
+}
+.chron-roll {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  width: 100%;
+  max-width: 760px;
+}
+.chron-roll-top,
+.chron-roll-bottom {
+  position: relative;
+  z-index: 1;
+  display: block;
+  width: 100%;
+  height: auto;
+}
+.chron-roll-middle {
+  position: relative;
+  z-index: 0;
+  margin-top: -5.7%;
+  padding: 7% 27% 7.5% 29%;
+  background: url("/chronicle/scroll-middle.webp") center top / 100% auto repeat-y;
+  color: #3a2a1a;
+  font-family: var(--font-book);
+}
+.chron-roll-bottom {
+  margin-top: -4.4%;
+}
+/* the Monk's place: above the roll on mobile, right of its newest entry on desktop (empty for now) */
+.chron-monk {
+  order: -1;
+}
+@media (min-width: 1024px) {
+  .chron-monk {
+    position: absolute;
+    left: 100%;
+    bottom: 6%;
+    width: 220px;
+    margin-left: 1rem;
+  }
+}
+
+.chron-first {
+  position: sticky;
+  top: 0.75rem;
+  z-index: 2;
+  display: table;
+  margin: 0 auto 1.25rem;
+  padding: 0.15rem 0.75rem;
+  border-radius: 999px;
+  background: rgb(233 220 188 / 0.92);
+  color: #8e1b1b;
+  font: 500 12px/1.6 var(--font-display);
+  letter-spacing: 0.12em;
+  white-space: nowrap;
+  text-decoration: none;
+}
+@media (max-width: 480px) {
+  .chron-first {
+    font-size: 10px;
+    letter-spacing: 0.06em;
+  }
+}
+.chron-first:hover {
+  text-decoration: underline;
+}
+.chron-notice {
+  text-align: center;
+  font-size: 17px;
+  font-style: italic;
+  opacity: 0.8;
+}
+.chron-demo-title {
+  margin: 1.5rem 0 1rem;
+  text-align: center;
+  color: #8e1b1b;
+  font: 600 13px/1 var(--font-display);
+  letter-spacing: 0.25em;
+  text-transform: uppercase;
+}
+.chron-entries {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+.chron-entry {
+  position: relative;
+  display: flow-root;
+  scroll-margin: 6rem;
+}
+#first-knell {
+  scroll-margin-top: 4rem;
+}
+.chron-escutcheon {
+  position: absolute;
+  right: 100%;
+  top: 0.1em;
+  width: 0.9em;
+  height: 1.1em;
+  margin-right: 0.35em;
+  font-size: 18px;
+}
+.chron-stamp {
+  color: #8e1b1b;
+  font: 500 11px/1.4 var(--font-display);
+  letter-spacing: 0.18em;
+  text-transform: uppercase;
+}
+.chron-text {
+  margin-top: 0.3rem;
+  font-size: 18px;
+  line-height: 1.6;
+}
+.chron-cap {
+  float: left;
+  margin: 0.08em 0.1em 0 0;
+  color: #b8892b;
+  font-family: var(--nf-fell-sc), var(--font-display), serif;
+  font-size: 2.5em;
+  line-height: 0.85;
+}
+/* phones: the margin cannot hold the escutcheon; it stands before the hour, the text a size down */
+@media (max-width: 640px) {
+  .chron-escutcheon {
+    position: static;
+    display: inline-block;
+    vertical-align: -0.2em;
+    margin: 0 0.35em 0 0;
+    font-size: 13px;
+  }
+  .chron-stamp {
+    display: inline;
+    font-size: 10px;
+    letter-spacing: 0.1em;
+  }
+  .chron-text {
+    font-size: 15px;
+    line-height: 1.5;
+  }
+}
+.chron-sep {
+  display: flex;
+  justify-content: center;
+  margin: 1rem 0;
+}
+
+/* the quill: the newest entry appears letter by letter (opacity only), once */
+@keyframes chron-ink {
+  from {
+    opacity: 0;
+  }
+  to {
+    opacity: 1;
+  }
+}
+.chron-quill > span {
+  opacity: 0;
+  animation: chron-ink 120ms ease-out forwards;
+}
+@media (prefers-reduced-motion: reduce) {
+  .chron-quill > span {
+    opacity: 1;
+    animation: none;
+  }
+}

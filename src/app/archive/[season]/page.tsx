@@ -20,9 +20,9 @@ async function read(season: string) {
 
 export async function generateMetadata({ params }: Props): Promise<Metadata> {
   const a = await read((await params).season).catch(() => null);
-  if (!a) return { title: "The Chronicles — $WERGILD" };
+  if (!a) return { title: "The Archive — $WERGILD" };
   const win = a.winner ? FACTION_BY_ID[a.winner] : null;
-  const title = `${archiveSeasonLabel(a.number)} · ${a.name} — The Chronicles of $WERGILD`;
+  const title = `${archiveSeasonLabel(a.number)} · ${a.name} — The Archive of $WERGILD`;
   const description = win ? `${win.name} carried the season with ${(a.scores[win.id] ?? 0).toLocaleString("en-US")} points.` : "A sealed season of the war.";
   // the share image is opengraph-image.tsx, next to this page
   return { title, description, openGraph: { title, description }, twitter: { card: "summary_large_image", title, description } };
@@ -36,7 +36,7 @@ export default async function ArchiveSeasonPage({ params }: Props) {
     <PageShell>
       <div className="mx-auto max-w-4xl">
         <Link href="/archive" className="text-sm text-gold/80 hover:text-gold hover:underline">
-          ← The Chronicles
+          ← The Archive
         </Link>
         <div className="mt-6">
           <ChronicleSeason s={a} initial={a} />

@@ -3,7 +3,7 @@
  */
 import assert from "node:assert/strict";
 import { MONK_X_ENABLED } from "../config/game";
-import { monkLine, monkWallet, postMonkLine, type MonkFacts } from "../src/lib/game/monk";
+import { monkBanner, monkLine, monkStamp, monkWallet, postMonkLine, type MonkFacts } from "../src/lib/game/monk";
 
 let passed = 0;
 const test = async (name: string, fn: () => void | Promise<void>) => {
@@ -46,9 +46,31 @@ const busy: MonkFacts = {
   });
 
   await test("a quiet hour", () => {
-    const line = monkLine({ hour: "2026-12-08T23:00:00Z", leader: null });
+    const line = monkLine({ hour: "2026-12-08T23:00:00Z", taken: {}, leader: null });
     console.log("   " + line);
     assert.equal(line, "At midnight, no field changed hands. No Banner has yet scored.");
+  });
+
+  await test("Season 0 (captures not recorded): only who scored, no made-up conquest", () => {
+    const line = monkLine({ hour: "2026-11-23T15:00:00Z", points: { wretches: 210, goblins: 180 }, leader: { faction: "wretches", points: 63711 } });
+    console.log("   " + line);
+    assert.equal(line, "At the sixteenth hour, The Wretches scored most, with 210 points. The Wretches lead the realm with 63,711 points.");
+    assert.ok(!line.includes("field"));
+  });
+
+  await test("the stamp: Hora in Roman numerals, Day counted from the season's opening", () => {
+    const start = Date.parse("2026-12-07T17:00:00Z");
+    // the hour 16:00–17:00 on Dec 9 rings at 17:00 → end of Day II
+    assert.equal(monkStamp("2026-12-09T16:00:00Z", start), "Hora XVII · Day II");
+    assert.equal(monkStamp("2026-12-09T17:00:00Z", start), "Hora XVIII · Day III");
+    assert.equal(monkStamp("2026-12-07T17:00:00Z", start), "Hora XVIII · Day I");
+    assert.equal(monkStamp("2026-12-07T23:00:00Z", start), "Hora XXIV · Day I");
+  });
+
+  await test("the entry's Banner: most fields taken, else most points", () => {
+    assert.equal(monkBanner(busy), "goblins");
+    assert.equal(monkBanner({ hour: busy.hour, taken: {}, points: { knaves: 2, wretches: 5 } }), "wretches");
+    assert.equal(monkBanner({ hour: busy.hour, taken: {} }), null);
   });
 
   await test("the same facts always give the same line", () => {

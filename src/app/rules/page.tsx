@@ -45,7 +45,7 @@ export default function RulesPage() {
         </header>
         <Lore className="mt-6 text-[18px] lg:-mx-20">
           Hear ye: five Banners fight over one old map. Whoever holds $WERGILD holds soldiers; whoever holds the most land
-          when the knell tolls is sung in the Chronicles. No dice are cast, no fortune is told: every outcome is reckoned
+          when the knell tolls is sung in the Archive. No dice are cast, no fortune is told: every outcome is reckoned
           by the same rules, on the server, for all.
         </Lore>
 
@@ -209,7 +209,7 @@ export default function RulesPage() {
               )}
             </p>
             <p>
-              At the knell the map is sealed in the Chronicles, then redrawn; every soldier returns to reserve, and
+              At the knell the map is sealed in the Archive, then redrawn; every soldier returns to reserve, and
               seniority starts again from zero when the next season begins. The winning Banner is embroidered in the Hall of Fame and names the next season&apos;s
               map; the ten most renowned players earn a permanent badge.
             </p>
@@ -258,7 +258,7 @@ export default function RulesPage() {
             <p>
               The developer&apos;s wallet, the launch bundle&apos;s wallets, the liquidity pool, the pump.fun bonding curve
               and known exchange addresses <b>cannot play</b>: no soldiers, no Champion, never King, never in a ranking or
-              the Chronicles.
+              the Archive.
             </p>
             <p>
               Developer&apos;s wallet:{" "}

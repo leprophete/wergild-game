@@ -83,7 +83,7 @@ export function KnellOverlay({ season, onClose }: { season: ArchiveSummary; onCl
               href={`/archive/${season.number}`}
               className="rounded-md border border-gold/50 px-5 py-2 text-sm font-semibold text-gold hover:bg-gold/10"
             >
-              Read the Chronicles
+              Read the Archive
             </Link>
           </div>
         </div>

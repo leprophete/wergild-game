@@ -209,7 +209,7 @@ export default function HomeClient() {
             The Ranking
           </Link>
           <Link href="/archive" className="hover:text-parchment">
-            The Chronicles
+            The Archive
           </Link>
         </nav>
         $WERGILD is a memecoin. It has no guaranteed value and no promise of gain; you can lose everything you put in.

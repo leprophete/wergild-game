@@ -1,31 +1,70 @@
 import type { Metadata } from "next";
 import Link from "next/link";
-import { CHRONICLE_PAGE_LINES } from "@config/game";
+import { IM_Fell_English_SC } from "next/font/google";
+import { SEASON_DAYS } from "@config/game";
 import PageShell from "@/components/PageShell";
 import { Divider } from "@/components/Ornaments";
-import { IlluminatedInitial } from "@/components/IlluminatedInitial";
+import ChronicleScroll, { type ScrollEntry } from "@/components/chronicle/ChronicleScroll";
 import { getServerReadSupabase } from "@/lib/supabase/client";
-import { loadMonkEntries } from "@/lib/game/monkServer";
-import { monkLine } from "@/lib/game/monk";
+import { loadDemoEntries, loadMonkEntries } from "@/lib/game/monkServer";
+import { monkBanner, monkLine, monkStamp, type MonkEntry } from "@/lib/game/monk";
+import { FACTION_BY_ID } from "@/lib/factions";
+import { isLaunched } from "@/lib/season";
 
 export const metadata: Metadata = {
-  title: "The Monk's Chronicle — $WERGILD",
+  title: "The Chronicle — $WERGILD",
   description: "One line for every knell of the war, written by the Monk from what truly happened that hour.",
 };
 export const revalidate = 60;
 
-const dateOf = (hour: number) => {
-  const d = new Date(hour + 3_600_000);
-  return `${d.toLocaleDateString("en-GB", { day: "numeric", month: "long", timeZone: "UTC" })} · ${d.toISOString().slice(11, 16)} UTC`;
-};
+/** the drop caps' decorative serif */
+const fellSC = IM_Fell_English_SC({ subsets: ["latin"], weight: "400", variable: "--nf-fell-sc" });
 
-/** /chronicle — the Monk's last 20 lines on an illuminated parchment leaf (newest first). */
+/** every knell of a season, with room to spare */
+const SEASON_KNELLS = SEASON_DAYS * 24 + 24;
+const DEMO_LINES = 5;
+
+/** oldest first, as the roll was written */
+const toScroll = (entries: MonkEntry[], seasonStart: number): ScrollEntry[] =>
+  [...entries]
+    .sort((a, b) => a.hour - b.hour)
+    .map((e) => {
+      const f = monkBanner(e.facts);
+      return {
+        hour: e.hour,
+        stamp: monkStamp(e.facts.hour, seasonStart),
+        text: monkLine(e.facts),
+        banner: f ? { name: FACTION_BY_ID[f].name, color: FACTION_BY_ID[f].color } : null,
+      };
+    });
+
+/**
+ * /chronicle — the Monk's roll: one entry per knell of the current season, oldest at the top,
+ * newest just above the rolled end (mortuary rolls grew by one entry at a time). Before launch,
+ * while the season has no entry, the last hours of the demo season (Season 0) are shown too.
+ */
 export default async function ChroniclePage() {
   const sb = getServerReadSupabase();
-  let lines: { hour: number; text: string }[] = [];
+  let entries: ScrollEntry[] = [];
+  let demo: ScrollEntry[] = [];
   let failed = false;
   try {
-    lines = sb ? (await loadMonkEntries(sb, CHRONICLE_PAGE_LINES)).map((e) => ({ hour: e.hour, text: monkLine(e.facts) })) : [];
+    if (sb) {
+      const { data: seasons, error } = await sb
+        .from("seasons")
+        .select("id, number, status, starts_at")
+        .gte("number", 1)
+        .in("status", ["active", "ended"])
+        .order("number", { ascending: false })
+        .limit(1);
+      if (error) throw error;
+      const season = seasons?.[0];
+      if (season) entries = toScroll(await loadMonkEntries(sb, SEASON_KNELLS, season.id), Date.parse(season.starts_at));
+      if (entries.length === 0 && !isLaunched()) {
+        const d = await loadDemoEntries(sb, DEMO_LINES);
+        if (d) demo = toScroll(d.entries, d.seasonStart);
+      }
+    }
   } catch (e) {
     console.error("chronicle page: read failed", e);
     failed = true;
@@ -33,53 +72,33 @@ export default async function ChroniclePage() {
 
   return (
     <PageShell>
-      <div className="mx-auto max-w-3xl">
-        <header className="text-center">
-          <h1 className="font-display text-2xl tracking-[0.2em] text-gold">THE MONK&apos;S CHRONICLE</h1>
-          <p className="mt-1 font-book text-lg italic text-parchment/70">At every knell, one line. Nothing is written that did not happen.</p>
-        </header>
+      <header className="text-center">
+        <h1 className="font-display text-2xl tracking-[0.2em] text-gold">THE CHRONICLE</h1>
+        <p className="mt-1 font-book text-lg italic text-parchment/70">At every knell, one line. Nothing is written that did not happen.</p>
+      </header>
 
-        <article className="relative mt-8 border-[3px] border-double border-gold/70 bg-[#E6D8B8] px-6 py-8 text-[#2A1F14] shadow-[0_14px_36px_rgba(0,0,0,0.6),inset_0_0_60px_rgba(120,85,40,0.35)] sm:px-12 sm:py-10">
-          <div aria-hidden className="pointer-events-none absolute inset-2 border border-[#8a6b3a]/40" />
-          {failed ? (
-            <p className="text-center font-book text-lg italic text-[#2A1F14]/70">The scriptorium is closed. Come back in a moment.</p>
-          ) : lines.length === 0 ? (
-            <p className="text-center font-book text-lg italic text-[#2A1F14]/70">
-              The Monk has trimmed his quill, but no knell has rung yet. The first line will be written at the first scored hour.
-            </p>
-          ) : (
-            <ol className="space-y-5">
-              {lines.map((l, i) => (
-                <li key={l.hour} className="flow-root">
-                  <div className="font-display text-[11px] tracking-[0.18em] text-[#8E1B1B]">{dateOf(l.hour).toUpperCase()}</div>
-                  <p className="mt-1 font-book text-[18px] leading-relaxed">
-                    {i === 0 ? (
-                      <>
-                        <IlluminatedInitial letter={l.text.charAt(0)} className="float-left mr-2 mt-1 h-[3.4em] w-[3.4em] drop-shadow-[0_2px_4px_rgba(0,0,0,0.35)]" />
-                        {l.text.slice(1)}
-                      </>
-                    ) : (
-                      <>
-                        <span className="font-display text-[1.25em] text-[#8E1B1B]">{l.text.charAt(0)}</span>
-                        {l.text.slice(1)}
-                      </>
-                    )}
-                  </p>
-                </li>
-              ))}
-            </ol>
-          )}
-        </article>
-
-        <Divider className="mt-10" />
-        <p className="text-center font-book text-[15px] italic text-parchment/60">
-          Wallets are cut short (7xQ…f2). The older seasons rest in{" "}
-          <Link href="/archive" className="text-gold underline decoration-gold/40 underline-offset-4 hover:text-parchment">
-            the Chronicles
-          </Link>
-          .
-        </p>
+      <div className={`mt-6 ${fellSC.variable}`}>
+        <ChronicleScroll
+          entries={entries}
+          demo={demo}
+          notice={
+            failed
+              ? "The scriptorium is closed. Come back in a moment."
+              : entries.length === 0
+                ? "The Monk has trimmed his quill, but no knell has rung yet. The first line will be written at the first scored hour."
+                : null
+          }
+        />
       </div>
+
+      <Divider className="mt-10" />
+      <p className="text-center font-book text-[15px] italic text-parchment/60">
+        Wallets are cut short (7xQ…f2). The older seasons rest in{" "}
+        <Link href="/archive" className="text-gold underline decoration-gold/40 underline-offset-4 hover:text-parchment">
+          the Archive
+        </Link>
+        .
+      </p>
     </PageShell>
   );
 }

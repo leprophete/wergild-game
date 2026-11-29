@@ -15,7 +15,7 @@ export default function NotFound() {
             To the map
           </Link>
           <Link href="/archive" className="rounded-md border border-gold/50 px-5 py-2 text-sm font-semibold text-gold hover:bg-gold/10">
-            The Chronicles
+            The Archive
           </Link>
         </div>
       </div>

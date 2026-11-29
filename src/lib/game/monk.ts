@@ -6,11 +6,12 @@
  */
 import { EXCLUDED_WALLETS } from "@config/game";
 import { FACTION_BY_ID, FACTION_IDS, type FactionId } from "@/lib/factions";
+import { roman } from "@/lib/roman";
 
 export interface MonkFacts {
   /** start of the scored hour (ISO); the knell rang one hour later */
   hour: string;
-  /** cells each Banner took this hour */
+  /** cells each Banner took this hour (absent when captures were not recorded, as in Season 0) */
   taken?: Partial<Record<FactionId, number>>;
   /** [winner, loser, cells] taken from another Banner */
   battles?: [FactionId, FactionId, number][];
@@ -68,7 +69,13 @@ export function monkLine(facts: MonkFacts): string {
     .filter(([, n]) => n > 0)
     .sort((a, b) => b[1] - a[1] || FACTION_IDS.indexOf(a[0]) - FACTION_IDS.indexOf(b[0]));
   const battles = (facts.battles ?? []).filter(([w, l, n]) => FACTION_BY_ID[w] && FACTION_BY_ID[l] && n > 0);
-  if (taken.length) {
+  if (facts.taken === undefined) {
+    // captures not recorded (Season 0): say only who scored most this hour
+    const top = FACTION_IDS.map((f) => [f, Number(facts.points?.[f] ?? 0)] as const)
+      .filter(([, v]) => v > 0)
+      .sort((a, b) => b[1] - a[1] || FACTION_IDS.indexOf(a[0]) - FACTION_IDS.indexOf(b[0]))[0];
+    parts.push(top ? `${name(top[0])} scored most, with ${pts(top[1])} points` : "no Banner scored");
+  } else if (taken.length) {
     const [top, n] = taken[0];
     let s = `${name(top)} ${SEIZED[variant]} ${fields(n)}`;
     const fromWhom = battles.filter(([w]) => w === top);
@@ -103,6 +110,30 @@ export function monkLine(facts: MonkFacts): string {
   else lines.push("No Banner has yet scored.");
 
   return cap(lines.join(" "));
+}
+
+/**
+ * The Banner an entry speaks of, for its escutcheon: the one that took the most fields, else the
+ * one that scored most, else the most renowned player's, else the leader.
+ */
+export function monkBanner(facts: MonkFacts): FactionId | null {
+  const most = (rec: Partial<Record<FactionId, number>> | null | undefined) =>
+    FACTION_IDS.map((f) => [f, Number(rec?.[f] ?? 0)] as const)
+      .filter(([, v]) => v > 0)
+      .sort((a, b) => b[1] - a[1] || FACTION_IDS.indexOf(a[0]) - FACTION_IDS.indexOf(b[0]))[0]?.[0];
+  const f = most(facts.taken) ?? most(facts.points) ?? facts.best?.faction ?? facts.leader?.faction ?? null;
+  return f && FACTION_BY_ID[f] ? f : null;
+}
+
+/**
+ * The knell's stamp in Roman numerals: "Hora XVII · Day III". The hour is the knell's (UTC), the
+ * day counts from the season's opening (Day I = its first 24 hours); midnight is Hora XXIV.
+ */
+export function monkStamp(hourIso: string, seasonStart: number): string {
+  const knell = Date.parse(hourIso) + 3_600_000;
+  const h = new Date(knell).getUTCHours() || 24;
+  const day = Math.max(1, Math.floor((knell - 1 - seasonStart) / 86_400_000) + 1);
+  return `Hora ${roman(h)} · Day ${roman(day)}`;
 }
 
 /**
