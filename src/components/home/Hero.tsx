@@ -1,37 +1,123 @@
 "use client";
 
 import Link from "next/link";
-import { useState } from "react";
+import { useRouter } from "next/navigation";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { BUY_URL, CONTRACT_ADDRESS, TOKENS_PER_SOLDIER } from "@config/game";
 import { FACTIONS } from "@/lib/factions";
 import type { MapPayload } from "@/lib/map/remote";
+import { roman } from "@/lib/roman";
 import { shownSeason } from "@/lib/season";
 import { Crown } from "@/components/map/TopBar";
 
 /* eslint-disable @next/next/no-img-element */
 
+/** the cover's swing on its spine (globals.css .grimoire.is-opening) */
+const OPEN_MS = 800;
+/** prefers-reduced-motion: a plain fade (globals.css .grimoire-stage.is-fading) */
+const FADE_MS = 300;
+
+type Opening = "swing" | "fade" | null;
+
+/** Opening the grimoire: the front board swings open on its spine, then the map. One at a time. */
+function useOpenGrimoire() {
+  const router = useRouter();
+  const [opening, setOpening] = useState<Opening>(null);
+  const busy = useRef(false);
+  useEffect(() => router.prefetch("/map"), [router]);
+  const open = useCallback(() => {
+    if (busy.current) return;
+    busy.current = true;
+    const still = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+    setOpening(still ? "fade" : "swing");
+    window.setTimeout(() => router.push("/map"), still ? FADE_MS : OPEN_MS);
+  }, [router]);
+  return { opening, open };
+}
+
 /**
- * The live strip: the five Banners as on top of the map (the same tall banners), each with its
- * name and season score, the crown over the leader — the same figures as the map's banner bar
- * (payload.scores, payload.lastHour), refreshed with the live map. Before the war: "—".
- * Phones: a row that scrolls sideways.
+ * The grimoire "$WERGILD — Season N": an old calf binding seen three-quarters, blind-tooled frames
+ * (scripts/gen-cover.mjs), a spine with raised bands, the page block on top. Real CSS 3D, no WebGL.
+ * It floats in a soft golden light; hovered, it rises and the light grows. Clicked, the cover opens.
  */
-function LiveStrip({ payload }: { payload: MapPayload | null }) {
+function Grimoire({ payload, opening, onOpen }: { payload: MapPayload | null; opening: Opening; onOpen: () => void }) {
+  const season = payload ? shownSeason(payload.season) : null;
+  const seasonNumber = season?.number ?? null;
+  const seasonName = season?.name ?? null;
+  return (
+    <div className={`grimoire-stage ${opening === "fade" ? "is-fading" : ""}`}>
+      <div aria-hidden className="grimoire-glow" />
+      <div className="grimoire-float">
+        {/* data-no-turn: the cover opens first, then the map (no page-turn transition) */}
+        <a
+          href="/map"
+          data-no-turn
+          onClick={(e) => {
+            if (e.button !== 0 || e.metaKey || e.ctrlKey || e.shiftKey || e.altKey) return;
+            e.preventDefault();
+            onOpen();
+          }}
+          aria-label="Open the grimoire: enter the war"
+          className={`grimoire relative block ${opening === "swing" ? "is-opening" : ""}`}
+        >
+          <span aria-hidden className="grimoire-shadow" />
+          <span className="grimoire-3d">
+            <span aria-hidden className="grimoire-face grimoire-back" />
+            <span aria-hidden className="grimoire-face grimoire-top" />
+            <span aria-hidden className="grimoire-face grimoire-bottom" />
+            <span aria-hidden className="grimoire-face grimoire-edge" />
+            <span aria-hidden className="grimoire-face grimoire-spine">
+              <span className="grimoire-label">$WERGILD</span>
+            </span>
+            {/* the first leaf, under the cover: seen when it opens */}
+            <span aria-hidden className="grimoire-face grimoire-leaf" />
+            {/* the front board, hinged on the spine: outside (the title gilt-stamped) and inside */}
+            <span className="grimoire-cover">
+              <span className="grimoire-face grimoire-front">
+                <span className="grimoire-panel">
+                  <span className="grimoire-gilt font-display text-[calc(var(--bw)*0.064)] font-bold tracking-[0.06em]">$WERGILD</span>
+                  <svg viewBox="0 0 120 14" aria-hidden className="mt-[4%] w-[78%] text-[#c9a24b]/80" fill="none" stroke="currentColor" strokeWidth="1.1">
+                    <path d="M4 7h40M76 7h40M50 7c3-5 17-5 20 0c-3 5-17 5-20 0z" />
+                    <circle cx="60" cy="7" r="1.8" fill="currentColor" />
+                  </svg>
+                  <span className="grimoire-gilt mt-[5%] font-display text-[calc(var(--bw)*0.024)] tracking-[0.2em]">
+                    {seasonNumber === null ? "THE FIVE BANNERS" : `SEASON ${roman(seasonNumber)}`}
+                  </span>
+                  {seasonName && (
+                    <span className="mt-[3%] font-book text-[calc(var(--bw)*0.03)] italic leading-tight text-[#e2c486]/75">{seasonName}</span>
+                  )}
+                </span>
+              </span>
+              <span aria-hidden className="grimoire-face grimoire-cover-in" />
+            </span>
+          </span>
+        </a>
+      </div>
+    </div>
+  );
+}
+
+/**
+ * The five Banners, under the hero: the map's tall banners, each with its name and season score,
+ * the crown over the leader — the same figures as the map's banner bar (payload.scores,
+ * payload.lastHour), refreshed with the live map. Before the war: "—". Phones: a sideways row.
+ */
+export function BannerStrip({ payload }: { payload: MapPayload | null }) {
   const open = payload ? shownSeason(payload.season).open : false;
   const ranked = open && payload ? [...FACTIONS].sort((a, b) => payload.scores[b.id] - payload.scores[a.id]) : FACTIONS;
   const leader = open && payload && payload.scores[ranked[0].id] > 0 ? ranked[0].id : null;
   return (
-    <div className="w-full max-w-3xl">
-      <div className="mb-1 flex items-center justify-center gap-2 font-display text-[10px] tracking-[0.25em] text-parchment/90 sm:text-[11px]">
+    <section aria-label="The five Banners" className="mx-auto w-full max-w-4xl">
+      <div className="mb-2 flex items-center justify-center gap-2 font-display text-[11px] tracking-[0.25em] text-gold/85">
         {open && <span aria-hidden className="h-1.5 w-1.5 animate-pulse rounded-full bg-[#c0392b]" />}
         {open ? "Live · the war for the map" : "The war begins at launch"}
       </div>
-      <ul className="-mx-4 flex snap-x gap-1 overflow-x-auto px-4 pb-1 [scrollbar-width:none] sm:mx-0 sm:justify-center sm:gap-6 sm:overflow-visible sm:px-0">
+      <ul className="-mx-4 flex snap-x gap-1 overflow-x-auto px-4 pb-1 [scrollbar-width:none] sm:mx-0 sm:justify-center sm:gap-7 sm:overflow-visible sm:px-0">
         {ranked.map((f) => (
-          <li key={f.id} className="flex w-[92px] shrink-0 snap-center flex-col items-center text-center sm:w-[118px]">
-            <span className="flex h-[13px] items-end">{f.id === leader && <Crown className="h-[11px] w-[22px]" />}</span>
-            <img src={f.banner} alt="" draggable={false} className="h-[62px] w-auto drop-shadow-[0_4px_6px_rgba(0,0,0,0.7)] sm:h-[78px]" />
-            <span className="mt-0.5 whitespace-nowrap font-display text-[10px] tracking-[0.04em] text-parchment/90 sm:text-[12px]">{f.name}</span>
+          <li key={f.id} className="flex w-[96px] shrink-0 snap-center flex-col items-center text-center sm:w-[124px]">
+            <span className="flex h-[14px] items-end">{f.id === leader && <Crown className="h-[12px] w-[24px]" />}</span>
+            <img src={f.banner} alt="" draggable={false} className="h-[84px] w-auto drop-shadow-[0_4px_6px_rgba(0,0,0,0.7)] sm:h-[104px]" />
+            <span className="mt-1 whitespace-nowrap font-display text-[10px] tracking-[0.04em] text-parchment/90 sm:text-[12px]">{f.name}</span>
             {open && payload ? (
               <span
                 className="whitespace-nowrap font-book text-[13px] leading-tight text-parchment/85 sm:text-[14px]"
@@ -48,7 +134,7 @@ function LiveStrip({ payload }: { payload: MapPayload | null }) {
           </li>
         ))}
       </ul>
-    </div>
+    </section>
   );
 }
 
@@ -85,59 +171,63 @@ function ContractAddress() {
 const badge = "rounded-full border border-gold/25 px-2.5 py-0.5 text-parchment/60";
 
 /**
- * The first screen of the home page: what the token is, in five seconds. It fits the first screen
- * on every device (min-height of the viewport under the header, nothing below needed).
+ * The first screen of the home page. Desktop: the grimoire (≈55 %) beside the pitch, all within the
+ * first screen. Phones: the grimoire on top, a little smaller, the pitch under it.
+ * The grimoire and "Open the grimoire" open its cover, then the map.
  */
 export default function Hero({ payload }: { payload: MapPayload | null }) {
+  const { opening, open } = useOpenGrimoire();
   return (
     <section
       aria-labelledby="hero-title"
-      className="relative isolate -mt-8 flex min-h-[calc(100svh-3.5rem)] [text-shadow:0_2px_10px_rgba(0,0,0,0.95),0_0_2px_rgba(0,0,0,0.8)] flex-col items-center justify-center gap-[clamp(0.7rem,2.4svh,1.5rem)] py-4 text-center"
+      className="-mt-4 grid items-center gap-x-8 gap-y-6 pb-6 pt-2 md:min-h-[calc(100svh-4.5rem)] md:grid-cols-[55fr_45fr] md:py-4"
     >
-      {/* the site's illustration (the grimoire on the desk), full bleed, darkened for the text:
-          0.55 black in the middle, darker towards the foot, which melts into the page */}
-      <div aria-hidden className="absolute inset-y-0 left-1/2 -z-10 w-screen -translate-x-1/2 overflow-hidden">
-        <picture>
-          <source media="(max-width: 767px)" srcSet="/book/desk_closed_mobile.webp" />
-          <img src="/book/desk_closed.webp" alt="" className="h-full w-full object-cover object-center" fetchPriority="high" />
-        </picture>
-        <div className="absolute inset-0 bg-[radial-gradient(ellipse_at_50%_45%,rgba(0,0,0,0.55)_0%,rgba(0,0,0,0.62)_60%,rgba(0,0,0,0.72)_100%)]" />
-        <div className="absolute inset-0 bg-[linear-gradient(to_bottom,rgba(0,0,0,0)_45%,rgba(0,0,0,0.45)_78%,#141210_100%)]" />
+      <div className="flex flex-col items-center">
+        <Grimoire payload={payload} opening={opening} onOpen={open} />
+        <p className="mt-5 font-book text-[13px] italic text-parchment/55 md:text-[14px]">“Every token has a price in blood.”</p>
       </div>
-      <h1 id="hero-title" className="font-display text-[clamp(34px,8.5vw,92px)] font-bold leading-[1.02] tracking-[0.02em] text-[#f3e6c8]">
-        Your bag is an army.
-      </h1>
-      <p className="max-w-2xl text-balance font-book text-[clamp(16px,2.4vw,23px)] leading-snug text-parchment/85">
-        {TOKENS_PER_SOLDIER.toLocaleString("en-US")} $WERGILD = 1 soldier. Five Banners fight for the map. Sell, and your land rots.
-      </p>
-      <LiveStrip payload={payload} />
-      <div className="flex flex-wrap justify-center gap-3">
-        <a
-          href={BUY_URL}
-          target="_blank"
-          rel="noopener noreferrer"
-          className="min-w-[150px] rounded-md bg-gold px-6 py-2.5 text-center font-semibold text-charcoal shadow-[0_0_24px_rgba(201,162,75,0.35)] hover:brightness-110"
-        >
-          Buy $WERGILD ↗
-        </a>
-        <Link href="/map" className="min-w-[150px] rounded-md border border-gold/60 px-6 py-2.5 text-center font-semibold text-gold hover:bg-gold/10">
-          Enter the war
-        </Link>
+
+      <div className="flex flex-col items-center gap-4 text-center md:items-start md:text-left">
+        <p className="font-display text-[12px] tracking-[0.3em] text-gold md:text-[13px]">YOUR BAG IS AN ARMY</p>
+        <h1 id="hero-title" className="text-balance font-display text-[clamp(30px,4.2vw,58px)] font-bold leading-[1.06] text-[#f3e6c8]">
+          {TOKENS_PER_SOLDIER.toLocaleString("en-US")} $WERGILD = 1&nbsp;soldier.
+        </h1>
+        <p className="max-w-xl font-book text-[clamp(17px,1.55vw,21px)] leading-snug text-parchment/85">
+          Swear to a Banner. Hold the most land when the season ends, and your Banner takes the crown.
+        </p>
+        <p className="font-book text-[clamp(17px,1.55vw,21px)] italic text-parchment/70">Sell, and your land rots.</p>
+        <div className="mt-1 flex flex-wrap justify-center gap-3 md:justify-start">
+          <a
+            href={BUY_URL}
+            target="_blank"
+            rel="noopener noreferrer"
+            className="min-w-[165px] rounded-md bg-gold px-6 py-2.5 text-center font-semibold text-charcoal shadow-[0_0_24px_rgba(201,162,75,0.35)] hover:brightness-110"
+          >
+            Buy $WERGILD ↗
+          </a>
+          <button
+            type="button"
+            onClick={open}
+            className="min-w-[165px] rounded-md border border-gold/60 px-6 py-2.5 text-center font-semibold text-gold hover:bg-gold/10"
+          >
+            Open the grimoire
+          </button>
+        </div>
+        <ContractAddress />
+        <ul className="flex flex-wrap justify-center gap-2 font-book text-[12px] sm:text-[13px] md:justify-start">
+          {CONTRACT_ADDRESS && (
+            <>
+              <li className={badge}>Mint revoked</li>
+              <li className={badge}>Dev wallets public</li>
+            </>
+          )}
+          <li>
+            <Link href="/tithe" className={`${badge} block hover:border-gold/50 hover:text-parchment`}>
+              10% to charity
+            </Link>
+          </li>
+        </ul>
       </div>
-      <ContractAddress />
-      <ul className="flex flex-wrap justify-center gap-2 font-book text-[12px] sm:text-[13px]">
-        {CONTRACT_ADDRESS && (
-          <>
-            <li className={badge}>Mint revoked</li>
-            <li className={badge}>Dev wallets public</li>
-          </>
-        )}
-        <li>
-          <Link href="/tithe" className={`${badge} block hover:border-gold/50 hover:text-parchment`}>
-            10% to charity
-          </Link>
-        </li>
-      </ul>
     </section>
   );
 }

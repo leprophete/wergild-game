@@ -5,66 +5,16 @@ import Link from "next/link";
 import { useEffect, useRef, useState } from "react";
 import { TOKENS_PER_SOLDIER } from "@config/game";
 import { FACTIONS } from "@/lib/factions";
-import type { MapPayload } from "@/lib/map/remote";
 import { useLiveMap } from "@/lib/map/useLiveMap";
 import { roman } from "@/lib/roman";
 import { supabaseConfigured } from "@/lib/supabase/client";
 import { SeasonClock } from "@/components/map/TopBar";
 import { Conquer, RaiseArmy } from "@/components/Engravings";
 import { Divider } from "@/components/Ornaments";
-import Hero from "@/components/home/Hero";
+import Hero, { BannerStrip } from "@/components/home/Hero";
 import { duckMusic, unduckMusic } from "@/lib/audio/music";
 
 /* eslint-disable @next/next/no-img-element */
-
-/**
- * The grimoire "$WERGILD — Season N": an old calf binding seen three-quarters, blind-tooled frames
- * (scripts/gen-cover.mjs), a spine with raised bands, the page block on top. Real CSS 3D, no WebGL.
- * A click opens it straight onto the war: the map page (the page turns).
- */
-function Grimoire({ payload }: { payload: MapPayload | null }) {
-  const season = payload ? shownSeason(payload.season) : null;
-  const seasonNumber = season?.number ?? null;
-  const seasonName = season?.name ?? null;
-
-  return (
-    <div className="flex flex-col items-center">
-      <Link href="/map" aria-label="Open the grimoire: enter the war" className="grimoire group relative block">
-        {/* its shadow on the table */}
-        <span aria-hidden className="grimoire-shadow" />
-        <span className="grimoire-3d">
-          <span aria-hidden className="grimoire-face grimoire-back" />
-          <span aria-hidden className="grimoire-face grimoire-top" />
-          <span aria-hidden className="grimoire-face grimoire-bottom" />
-          <span aria-hidden className="grimoire-face grimoire-edge" />
-          <span aria-hidden className="grimoire-face grimoire-spine">
-            <span className="grimoire-label">$WERGILD</span>
-          </span>
-          {/* the front board; the title gilt-stamped in the centre panel */}
-          <span className="grimoire-face grimoire-front">
-            <span className="grimoire-panel">
-              <span className="grimoire-gilt font-display text-[calc(var(--bw)*0.064)] font-bold tracking-[0.06em]">$WERGILD</span>
-              <svg viewBox="0 0 120 14" aria-hidden className="mt-[4%] w-[78%] text-[#c9a24b]/80" fill="none" stroke="currentColor" strokeWidth="1.1">
-                <path d="M4 7h40M76 7h40M50 7c3-5 17-5 20 0c-3 5-17 5-20 0z" />
-                <circle cx="60" cy="7" r="1.8" fill="currentColor" />
-              </svg>
-              <span className="grimoire-gilt mt-[5%] font-display text-[calc(var(--bw)*0.024)] tracking-[0.2em]">
-                {seasonNumber === null ? "THE FIVE BANNERS" : `SEASON ${roman(seasonNumber)}`}
-              </span>
-              {seasonName && (
-                <span className="mt-[3%] font-book text-[calc(var(--bw)*0.03)] italic leading-tight text-[#e2c486]/75">{seasonName}</span>
-              )}
-            </span>
-          </span>
-        </span>
-      </Link>
-      <p className="mt-14 font-book text-[clamp(14px,2vw,17px)] italic text-parchment/60">“Every token has a price in blood.”</p>
-      <span className="grimoire-hint mt-3 rounded-full border border-gold/40 px-3 py-1 font-book text-[11px] font-medium uppercase tracking-[0.2em] text-gold/80">
-        Open the grimoire
-      </span>
-    </div>
-  );
-}
 
 /** "Watch the prologue": the film in a modal. Nothing is downloaded before the click. */
 function PrologueFilm() {
@@ -144,11 +94,11 @@ export default function HomeClient() {
 
   return (
     <div>
-      {/* the first screen: the token in five seconds */}
+      {/* the first screen: the grimoire and the token in five seconds */}
       <Hero payload={payload} />
 
-      {/* below the fold: the grimoire, the season clock, the prologue */}
-      <Grimoire payload={payload} />
+      {/* below the fold: the five Banners, the season clock, the prologue */}
+      <BannerStrip payload={payload} />
       <div className="mt-8 flex flex-col items-center gap-5 text-center">
         <p className="font-book text-lg text-parchment/80" suppressHydrationWarning>
           <SeasonClock season={season ? shownSeason(season) : null} label="long" labelClass="font-display text-xs tracking-[0.25em] text-gold/80" />

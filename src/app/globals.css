@@ -111,7 +111,8 @@ body {
 /* The grimoire on the home page: a calf binding in CSS 3D, seen three-quarters (spine on the left,
    page block on top). --bw / --bh / --bt: the board's width, height, the book's thickness. */
 .grimoire {
-  --bw: min(66vw, 350px);
+  /* phones: on top of the hero, a little smaller; desktop: as big as the first screen allows */
+  --bw: min(44vw, 190px);
   --bh: calc(var(--bw) * 1.395);
   --bt: calc(var(--bw) * 0.24);
   width: var(--bw);
@@ -134,9 +135,42 @@ body {
   position: absolute;
   backface-visibility: hidden;
 }
+/* the front board, hinged on the spine (its left edge): it swings open on .is-opening */
+.grimoire-cover {
+  position: absolute;
+  inset: 0;
+  transform-style: preserve-3d;
+  transform-origin: left center;
+  transform: translateZ(calc(var(--bt) / 2));
+  transition: transform 800ms cubic-bezier(0.45, 0.05, 0.3, 1);
+}
+.grimoire.is-opening .grimoire-cover {
+  transform: translateZ(calc(var(--bt) / 2)) rotateY(-158deg);
+}
+/* the inside of the board: pasted-down endpaper over dark leather turn-ins */
+.grimoire-cover-in {
+  inset: 0;
+  transform: rotateY(180deg);
+  background:
+    linear-gradient(to right, rgba(40, 18, 6, 0.55), transparent 12%),
+    #c9ad78 url("/ornaments/web/grimoire_paper.webp") center / 100% 100% no-repeat;
+  border: calc(var(--bw) * 0.03) solid #3a1a0c;
+  border-radius: 6px 2px 2px 6px;
+  box-shadow: inset 0 0 18px rgba(60, 30, 10, 0.55);
+}
+/* the first leaf, just under the board */
+.grimoire-leaf {
+  top: 1%;
+  bottom: 1%;
+  left: 1.5%;
+  right: 2%;
+  transform: translateZ(calc(var(--bt) / 2 - 2px));
+  background: #d4bd8c url("/ornaments/web/grimoire_paper.webp") center / 100% 100% no-repeat;
+  box-shadow: inset 8px 0 14px -6px rgba(60, 32, 10, 0.6), inset 0 0 22px rgba(90, 55, 20, 0.35);
+  border-radius: 1px 3px 3px 1px;
+}
 .grimoire-front {
   inset: 0;
-  transform: translateZ(calc(var(--bt) / 2));
   background: #3a1a0c url("/ornaments/web/cover_front.webp") center / 100% 100% no-repeat;
   border-radius: 2px 6px 6px 2px;
   box-shadow: inset 0 0 0 1px rgba(20, 8, 2, 0.6), inset -6px 0 10px -6px rgba(0, 0, 0, 0.6);
@@ -236,11 +270,58 @@ body {
   filter: drop-shadow(0 1px 0 rgba(0, 0, 0, 0.7)) drop-shadow(0 -0.5px 0 rgba(255, 225, 150, 0.25));
   white-space: nowrap;
 }
-@keyframes grimoire-hint {
-  0%, 100% { opacity: 0.55; }
-  50% { opacity: 1; }
+/* The home hero's stage: a soft golden light behind the book, which floats (±6 px, 5 s). Hovered,
+   the book rises and the light grows. */
+.grimoire-stage {
+  position: relative;
+  display: grid;
+  place-items: center;
+  cursor: pointer;
+  transition: opacity 300ms ease;
 }
-.grimoire-hint { animation: grimoire-hint 2.6s ease-in-out infinite; }
+.grimoire-stage.is-fading {
+  opacity: 0;
+}
+.grimoire-glow {
+  position: absolute;
+  left: 50%;
+  top: 52%;
+  width: calc(var(--hero-bw, 190px) * 2.6);
+  aspect-ratio: 1;
+  translate: -50% -50%;
+  border-radius: 50%;
+  background: radial-gradient(circle, rgba(240, 200, 110, 0.32) 0%, rgba(201, 162, 75, 0.14) 38%, transparent 68%);
+  opacity: 0.75;
+  pointer-events: none;
+  transition: opacity 500ms ease, scale 500ms ease;
+}
+.grimoire-stage:has(.grimoire:hover, .grimoire:focus-visible) .grimoire-glow {
+  opacity: 1;
+  scale: 1.08;
+}
+@keyframes grimoire-float {
+  0%, 100% { transform: translateY(-6px); }
+  50% { transform: translateY(6px); }
+}
+.grimoire-float {
+  position: relative;
+  animation: grimoire-float 5s ease-in-out infinite;
+  transition: translate 500ms cubic-bezier(0.3, 0.7, 0.3, 1);
+}
+.grimoire-stage:has(.grimoire:hover, .grimoire:focus-visible) .grimoire-float {
+  translate: 0 -12px;
+}
+.grimoire-stage {
+  --hero-bw: min(44vw, 190px);
+}
+@media (min-width: 768px) {
+  .grimoire,
+  .grimoire-stage {
+    /* the book (≈1.65 × its width tall, with its offset) and the tagline fit the first screen */
+    --bw: min(30vw, calc((100svh - 13rem) / 1.7), 350px);
+    --hero-bw: min(30vw, calc((100svh - 13rem) / 1.7), 350px);
+  }
+}
 
 /* The rider on the map fades while the mouse is over him (pointer-events: none on him). */
 .map-illuminations .map-rider {
@@ -277,10 +358,13 @@ body {
     animation-duration: 1ms;
     animation-delay: 0s;
   }
-  .grimoire-3d {
+  .grimoire-3d,
+  .grimoire-cover,
+  .grimoire-float,
+  .grimoire-glow {
     transition: none;
   }
-  .grimoire-hint {
+  .grimoire-float {
     animation: none;
   }
 }
