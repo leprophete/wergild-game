@@ -4,7 +4,7 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { BUY_URL, TOKENS_PER_SOLDIER } from "@config/game";
-import { isMuted } from "@/lib/audio/music";
+import { isMuted, setMusicTrack } from "@/lib/audio/music";
 import { coverRect, type PxBox } from "@/lib/coverRect";
 import s from "./TitleScreen.module.css";
 
@@ -198,6 +198,13 @@ export default function TitleScreen() {
     };
   }, [env]);
 
+  // "Hushed Vespers" while the title screen is shown (once the sound is on); the site's ambient
+  // music again as soon as the visitor enters, or leaves this page
+  useEffect(() => {
+    setMusicTrack("title");
+    return () => setMusicTrack("ambient");
+  }, []);
+
   // the loop starts muted; it rests when the tab is hidden or the title screen is scrolled away
   useEffect(() => {
     const l = loop.current;
@@ -273,6 +280,7 @@ export default function TitleScreen() {
       /* storage blocked */
     }
     setCinematic(true);
+    setMusicTrack("ambient");
     if (!isMuted()) {
       const knell = new Audio("/sfx/knell.mp3");
       knell.volume = 0.8;

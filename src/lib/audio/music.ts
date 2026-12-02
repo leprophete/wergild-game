@@ -3,11 +3,12 @@
 import { useEffect, useState } from "react";
 
 /**
- * The site's one audio manager: the looping ambient music.
+ * The site's one audio manager: the looping music. Two tracks: the ambient music of the site, and
+ * "Hushed Vespers" on the home title screen (setMusicTrack, crossfaded).
  * A module singleton, so it lives as long as the tab: client-side page changes never start a
  * second copy, and the music carries on from page to page.
  *
- *   ctx ─ music (0.25, faded) ─ master (mute: 0 / 1) ─ speakers
+ *   ctx ─ track (crossfade) ─ music (0.25, faded) ─ master (mute: 0 / 1) ─ speakers
  *
  * - Nothing is created, fetched or played before the visitor's first click or key press on the
  *   site (browser autoplay rules): SoundToggle calls beginSound() then.
@@ -19,7 +20,9 @@ import { useEffect, useState } from "react";
  * The same mute silences the map's cues (src/lib/sound.ts): one sound switch for the whole site.
  */
 const MUTED_KEY = "wergild.muted";
-const MUSIC_URL = "/audio/ambient.mp3";
+const TRACKS = { ambient: "/audio/ambient.mp3", title: "/audio/title.mp3" } as const;
+export type MusicTrack = keyof typeof TRACKS;
+const CROSSFADE = 2;
 const MUSIC_VOLUME = 0.25;
 const MUSIC_FADE_IN = 4;
 const FADE = 1.2; // ducking (film, hidden tab)
@@ -28,7 +31,10 @@ const MUTE_FADE = 0.4;
 let ctx: AudioContext | null = null;
 let master: GainNode | null = null;
 let musicGain: GainNode | null = null;
-let musicSrc: AudioBufferSourceNode | null = null;
+/** the track that should sound, and the voices sounding (one, two while crossfading) */
+let track: MusicTrack = "ambient";
+const voices = new Map<MusicTrack, { gain: GainNode; src: AudioBufferSourceNode; stop?: ReturnType<typeof setTimeout> }>();
+const buffers = new Map<MusicTrack, Promise<AudioBuffer>>();
 let begun = false;
 let musicWanted = false; // the music should sound, unless ducked
 let muted = readMuted();
@@ -80,23 +86,65 @@ function applyMusicLevel(seconds: number) {
   ramp(musicGain, musicWanted && ducks.size === 0 ? MUSIC_VOLUME : 0, seconds);
 }
 
-let musicLoading: Promise<void> | null = null;
+/** The wanted track fades in (started from its beginning if it was not sounding); the others fade out. */
+function playTrack(fadeIn: number) {
+  if (!ctx || !musicGain) return;
+  for (const [t, v] of voices) {
+    if (t === track) continue;
+    ramp(v.gain, 0, CROSSFADE);
+    if (!v.stop)
+      v.stop = setTimeout(() => {
+        try {
+          v.src.stop();
+        } catch {
+          /* already stopped */
+        }
+        v.src.disconnect();
+        if (voices.get(t) === v) voices.delete(t);
+      }, CROSSFADE * 1000 + 100);
+  }
+  const live = voices.get(track);
+  if (live) {
+    if (live.stop) clearTimeout(live.stop);
+    live.stop = undefined;
+    ramp(live.gain, 1, CROSSFADE);
+    return;
+  }
+  const t = track;
+  // lazily: a track is only fetched when it is first wanted, after the first gesture
+  if (!buffers.has(t)) buffers.set(t, decode(TRACKS[t]));
+  buffers
+    .get(t)!
+    .then((buf) => {
+      if (!ctx || !musicGain || track !== t || voices.has(t)) return;
+      const gain = ctx.createGain();
+      gain.gain.value = 0;
+      gain.connect(musicGain);
+      const src = ctx.createBufferSource();
+      src.buffer = buf;
+      src.loop = true;
+      src.connect(gain);
+      src.start();
+      voices.set(t, { gain, src });
+      ramp(gain, 1, fadeIn);
+    })
+    .catch((e) => {
+      buffers.delete(t);
+      console.warn("music: could not load", e instanceof Error ? e.message : e);
+    });
+}
+
 function startMusic() {
   musicWanted = true;
-  if (!musicLoading) {
-    // lazily: the 2.5 MB file is only fetched now, after the first gesture
-    musicLoading = decode(MUSIC_URL)
-      .then((buf) => {
-        if (!ctx || !musicGain) return;
-        musicSrc = ctx.createBufferSource();
-        musicSrc.buffer = buf;
-        musicSrc.loop = true;
-        musicSrc.connect(musicGain);
-        musicSrc.start();
-        applyMusicLevel(MUSIC_FADE_IN);
-      })
-      .catch((e) => console.warn("music: could not load", e instanceof Error ? e.message : e));
-  } else applyMusicLevel(MUSIC_FADE_IN);
+  applyMusicLevel(MUSIC_FADE_IN);
+  playTrack(MUSIC_FADE_IN);
+}
+
+/** The track to play: "title" on the home title screen, "ambient" everywhere else. Crossfades. */
+export function setMusicTrack(t: MusicTrack) {
+  if (t === track) return;
+  track = t;
+  if (begun) playTrack(CROSSFADE);
 }
 
 /** Starts the music. Call it from a click or key press (the browser allows sound from there). Later calls do nothing. */
@@ -173,7 +221,8 @@ if (process.env.NODE_ENV !== "production" && typeof window !== "undefined") {
     state: ctx?.state ?? "none",
     begun,
     musicWanted,
-    musicPlaying: !!musicSrc,
+    track,
+    voices: [...voices.keys()],
     music: musicGain?.gain.value,
     master: master?.gain.value,
     ducks: [...ducks],
