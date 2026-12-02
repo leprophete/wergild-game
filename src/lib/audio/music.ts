@@ -15,7 +15,7 @@ import { useEffect, useState } from "react";
  *   with loop = true: gapless, unlike <audio loop> with an mp3.
  * - It fades in over 4 s, and fades out/in (never a hard cut) for mute, the prologue film
  *   ("Watch the prologue" on the home page), and a hidden tab (then the context is suspended to save battery).
- * - Mute is remembered (localStorage): muted on a previous visit, muted now.
+ * - Muted by default, until the visitor switches the sound on; the choice is remembered (localStorage).
  * The same mute silences the map's cues (src/lib/sound.ts): one sound switch for the whole site.
  */
 const MUTED_KEY = "wergild.muted";
@@ -36,11 +36,12 @@ let suspendTimer: ReturnType<typeof setTimeout> | null = null;
 const ducks = new Set<string>();
 const listeners = new Set<(m: boolean) => void>();
 
+/** Muted by default: the sound plays only once the visitor has switched it on (then remembered). */
 function readMuted() {
   try {
-    return typeof window !== "undefined" && localStorage.getItem(MUTED_KEY) === "1";
+    return typeof window === "undefined" || localStorage.getItem(MUTED_KEY) !== "0";
   } catch {
-    return false;
+    return true;
   }
 }
 
@@ -146,7 +147,7 @@ export function setMuted(m: boolean) {
 }
 
 export function useMuted(): [boolean, (m: boolean) => void] {
-  const [m, set] = useState(false);
+  const [m, set] = useState(true);
   useEffect(() => {
     muted = readMuted();
     set(muted);

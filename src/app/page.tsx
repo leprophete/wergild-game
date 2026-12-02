@@ -1,5 +1,4 @@
 import type { Metadata } from "next";
-import PageShell from "@/components/PageShell";
 import HomeClient from "./HomeClient";
 
 export const metadata: Metadata = {
@@ -10,8 +9,9 @@ export const metadata: Metadata = {
 
 export default function Home() {
   return (
-    <PageShell>
+    // no site header here: the title screen's own menu leads everywhere
+    <div className="min-h-dvh overflow-x-clip bg-charcoal text-parchment">
       <HomeClient />
-    </PageShell>
+    </div>
   );
 }

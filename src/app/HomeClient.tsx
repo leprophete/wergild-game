@@ -11,7 +11,8 @@ import { supabaseConfigured } from "@/lib/supabase/client";
 import { SeasonClock } from "@/components/map/TopBar";
 import { Conquer, RaiseArmy } from "@/components/Engravings";
 import { Divider } from "@/components/Ornaments";
-import Hero, { BannerStrip } from "@/components/home/Hero";
+import { BannerStrip } from "@/components/home/Hero";
+import TitleScreen from "@/components/home/TitleScreen";
 import { duckMusic, unduckMusic } from "@/lib/audio/music";
 
 /* eslint-disable @next/next/no-img-element */
@@ -93,54 +94,56 @@ export default function HomeClient() {
   const season = payload?.season ?? null;
 
   return (
-    <div>
-      {/* the first screen: the grimoire and the token in five seconds */}
-      <Hero payload={payload} />
+    <>
+      {/* the first screen: a video-game title screen, the chapel and its grimoire */}
+      <TitleScreen />
 
-      {/* below the fold: the five Banners, the season clock, the prologue */}
-      <BannerStrip payload={payload} />
-      <div className="mt-8 flex flex-col items-center gap-5 text-center">
-        <p className="font-book text-lg text-parchment/80" suppressHydrationWarning>
-          <SeasonClock season={season ? shownSeason(season) : null} label="long" labelClass="font-display text-xs tracking-[0.25em] text-gold/80" />
-        </p>
-        <PrologueFilm />
+      {/* below it: the five Banners, the season clock, the prologue, the three scrolls */}
+      <div className="mx-auto max-w-6xl px-4 pb-16 pt-12 md:px-6">
+        <BannerStrip payload={payload} />
+        <div className="mt-8 flex flex-col items-center gap-5 text-center">
+          <p className="font-book text-lg text-parchment/80" suppressHydrationWarning>
+            <SeasonClock season={season ? shownSeason(season) : null} label="long" labelClass="font-display text-xs tracking-[0.25em] text-gold/80" />
+          </p>
+          <PrologueFilm />
+        </div>
+
+        <Divider className="mt-10" />
+
+        <section aria-labelledby="how" className="mx-auto max-w-5xl">
+          <h2 id="how" className="text-center font-display text-sm tracking-[0.25em] text-gold">
+            THE WAR IN THREE SCROLLS
+          </h2>
+          <ol className="mt-6 grid gap-6 md:grid-cols-3">
+            <Scroll n={1} title="RAISE YOUR ARMY" art={<RaiseArmy className="h-full w-full" />}>
+              Buy $WERGILD. Every {TOKENS_PER_SOLDIER.toLocaleString("en-US")} tokens in your wallet is one soldier, and
+              soldiers held long enough become veterans.
+            </Scroll>
+            <Scroll
+              n={2}
+              title="SWEAR TO A BANNER"
+              art={
+                <div className="flex h-full items-end justify-center gap-2">
+                  {FACTIONS.map((f) => (
+                    <img key={f.id} src={f.crest} alt={f.name} title={f.name} className="h-12 w-auto drop-shadow-[0_2px_2px_rgba(42,31,20,0.4)] sm:h-14" />
+                  ))}
+                </div>
+              }
+            >
+              Five Banners, five creeds. Pick yours: your soldiers will fight under its colours all season long.
+            </Scroll>
+            <Scroll n={3} title="CONQUER THE MAP" art={<Conquer className="h-full w-full" />}>
+              Place your soldiers next to your Banner&apos;s land. The strongest Banner holds the field, and every hour each
+              field held scores. Sell, and your land fades.
+            </Scroll>
+          </ol>
+        </section>
+
+        <footer className="mx-auto mt-14 max-w-2xl text-center text-xs leading-relaxed text-parchment/45">
+          $WERGILD is a memecoin. It has no guaranteed value and no promise of gain; you can lose everything you put in.
+          The game gives no money reward. <Link href="/rules#risks" className="underline hover:text-parchment">Read the risks.</Link>
+        </footer>
       </div>
-
-      <Divider className="mt-10" />
-
-      <section aria-labelledby="how" className="mx-auto max-w-5xl">
-        <h2 id="how" className="text-center font-display text-sm tracking-[0.25em] text-gold">
-          THE WAR IN THREE SCROLLS
-        </h2>
-        <ol className="mt-6 grid gap-6 md:grid-cols-3">
-          <Scroll n={1} title="RAISE YOUR ARMY" art={<RaiseArmy className="h-full w-full" />}>
-            Buy $WERGILD. Every {TOKENS_PER_SOLDIER.toLocaleString("en-US")} tokens in your wallet is one soldier, and
-            soldiers held long enough become veterans.
-          </Scroll>
-          <Scroll
-            n={2}
-            title="SWEAR TO A BANNER"
-            art={
-              <div className="flex h-full items-end justify-center gap-2">
-                {FACTIONS.map((f) => (
-                  <img key={f.id} src={f.crest} alt={f.name} title={f.name} className="h-12 w-auto drop-shadow-[0_2px_2px_rgba(42,31,20,0.4)] sm:h-14" />
-                ))}
-              </div>
-            }
-          >
-            Five Banners, five creeds. Pick yours: your soldiers will fight under its colours all season long.
-          </Scroll>
-          <Scroll n={3} title="CONQUER THE MAP" art={<Conquer className="h-full w-full" />}>
-            Place your soldiers next to your Banner&apos;s land. The strongest Banner holds the field, and every hour each
-            field held scores. Sell, and your land fades.
-          </Scroll>
-        </ol>
-      </section>
-
-      <footer className="mx-auto mt-14 max-w-2xl text-center text-xs leading-relaxed text-parchment/45">
-        $WERGILD is a memecoin. It has no guaranteed value and no promise of gain; you can lose everything you put in.
-        The game gives no money reward. <Link href="/rules#risks" className="underline hover:text-parchment">Read the risks.</Link>
-      </footer>
-    </div>
+    </>
   );
 }

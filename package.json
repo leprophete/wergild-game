@@ -9,7 +9,7 @@
     "lint": "eslint",
     "seed:gen": "tsx scripts/gen-seed.ts",
     "devnet": "tsx scripts/devnet-token.ts",
-    "test": "tsx tests/force.test.ts && tsx tests/season.test.ts && tsx tests/monk.test.ts && tsx tests/warstrip.test.ts && tsx tests/zones.test.ts && tsx tests/banner.test.ts && tsx tests/chat.test.ts && tsx tests/terrain.test.ts && tsx tests/powers.test.ts && tsx tests/names.test.ts",
+    "test": "tsx tests/force.test.ts && tsx tests/season.test.ts && tsx tests/monk.test.ts && tsx tests/warstrip.test.ts && tsx tests/zones.test.ts && tsx tests/banner.test.ts && tsx tests/chat.test.ts && tsx tests/terrain.test.ts && tsx tests/powers.test.ts && tsx tests/names.test.ts && tsx tests/cover.test.ts",
     "test:chat-api": "node tests/chat-api.mjs",
     "map:images": "node scripts/gen-map-images.mjs"
   },
