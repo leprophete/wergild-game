@@ -14,7 +14,7 @@ import s from "./TitleScreen.module.css";
  * The grimoire in the video, as fractions of the VIDEO's width and height (not the screen's).
  * Open the home with ?debug=hotspot to see this zone in red and line it up with the book.
  */
-export const BOOK_HOTSPOT = { x: 0.17, y: 0.45, w: 0.26, h: 0.35 } as const;
+export const BOOK_HOTSPOT = { x: 0.2, y: 0.46, w: 0.25, h: 0.33 } as const;
 
 /** object-position of the video, as fractions: centred on desktop; on phones, pulled left so the book stays in view. */
 const POS_DESKTOP = [0.5, 0.5] as const;
