@@ -1,17 +1,18 @@
 "use client";
 
 import { useCallback, useEffect, useState } from "react";
-import { EVENT_NOTICE_HOURS, GRID_H, GRID_W, PLAGUE_SIZE, TITHE_SIZE } from "@config/game";
+import { BANNER_UNLOCKS, BLITZ_PODIUM, BLITZ_SIZE, EVENT_NOTICE_HOURS, GRID_H, GRID_W, LAUNCH_BANNERS, PLAGUE_SIZE, TITHE_SIZE } from "@config/game";
 import { FACTION_BY_ID } from "@/lib/factions";
-import type { AdminState } from "@/lib/game/admin";
+import type { AdminState, FortressNameRow } from "@/lib/game/admin";
+import { cellLabel } from "@/lib/map/layout";
 import type { ReportedMessage } from "@/lib/chat";
 import { roman } from "@/lib/roman";
 import { seasonOneStart } from "@/lib/season";
 import { useSession } from "@/components/wallet/SessionProvider";
 import { useWalletModal } from "@/components/wallet/WalletModal";
 
-type EventType = "tithe" | "plague" | "rush";
-const EVENT_NAME: Record<EventType, string> = { tithe: "The Tithe", plague: "The Plague", rush: "The Rush" };
+type EventType = "tithe" | "plague" | "rush" | "blitz";
+const EVENT_NAME: Record<EventType, string> = { tithe: "The Tithe", plague: "The Plague", rush: "The Rush", blitz: "Blitz" };
 const utc = (t: number) => new Date(t).toISOString().slice(0, 16).replace("T", " ") + " UTC";
 const short = (w: string) => `${w.slice(0, 4)}…${w.slice(-4)}`;
 
@@ -113,6 +114,10 @@ export default function AdminClient() {
         <Events state={state} busy={busy} act={act} />
       </Section>
 
+      <Section title="FORTRESS NAMES (RULE 12)">
+        <FortressNames busy={busy} act={act} />
+      </Section>
+
       <Section title="WAR COUNCIL — REPORTED MESSAGES">
         <ChatModeration busy={busy} act={act} />
       </Section>
@@ -143,6 +148,54 @@ export default function AdminClient() {
 }
 
 type Act = (path: string, body: object, done: string) => Promise<boolean>;
+
+/** The names carved by each fortress's namer at the knell: approve or refuse them. */
+function FortressNames({ busy, act }: { busy: boolean; act: Act }) {
+  const [list, setList] = useState<FortressNameRow[] | null>(null);
+  const [failed, setFailed] = useState(false);
+  const load = useCallback(async () => {
+    const r = await fetch("/api/admin/fortress", { cache: "no-store" });
+    if (!r.ok) return setFailed(true);
+    setFailed(false);
+    setList((await r.json()).names);
+  }, []);
+  useEffect(() => {
+    void load();
+  }, [load]);
+  const decide = async (n: FortressNameRow, approve: boolean) => {
+    await act("/api/admin/fortress", { seasonId: n.seasonId, cell: n.cell, approve }, approve ? `“${n.name}” carved.` : `“${n.name}” refused.`);
+    await load();
+  };
+  if (failed) return <p className="text-sm text-[#e7b4a8]">Could not load the fortress names.</p>;
+  if (!list) return <p className="text-sm text-parchment/50">Loading…</p>;
+  if (list.length === 0) return <p className="text-sm text-parchment/50">No name proposed. At the knell, each fortress&apos;s namer may carve one.</p>;
+  return (
+    <ul className="divide-y divide-white/5 text-sm">
+      {list.map((n) => (
+        <li key={`${n.seasonId}-${n.cell}`} className="flex flex-wrap items-center gap-x-3 gap-y-1 py-1.5">
+          <span className="w-20 text-parchment/60">Season {roman(n.season)}</span>
+          <span className="w-14 font-book text-parchment/70">{cellLabel(n.cell)}</span>
+          <span className="font-book text-[15px] text-parchment">“{n.name}”</span>
+          <span className="font-book text-xs text-parchment/45" title={n.wallet}>
+            {short(n.wallet)}
+          </span>
+          {n.flag && <span className="rounded bg-[#3a1c1c] px-1.5 text-xs text-[#e7b4a8]">{n.flag}</span>}
+          <span className="ml-auto text-xs text-parchment/55">{n.status}</span>
+          {n.status === "proposed" && (
+            <>
+              <button className={ghost} disabled={busy} onClick={() => void decide(n, true)}>
+                Approve
+              </button>
+              <button className={ghost} disabled={busy} onClick={() => void decide(n, false)}>
+                Refuse
+              </button>
+            </>
+          )}
+        </li>
+      ))}
+    </ul>
+  );
+}
 
 function SeasonsTable({ state, busy, act }: { state: AdminState; busy: boolean; act: Act }) {
   const [rename, setRename] = useState<{ id: number; name: string } | null>(null);
@@ -247,6 +300,9 @@ function nextMonday() {
 function CreateSeason({ busy, act, next }: { busy: boolean; act: Act; next: number }) {
   const [name, setName] = useState(`Season ${roman(next)}`);
   const [date, setDate] = useState(nextMonday);
+  // rule 12: the season's rules (the open Banners are counted by the server from config/game.ts)
+  const [powers, setPowers] = useState(false);
+  const [terrain, setTerrain] = useState(false);
   const [y, m, d] = date.split("-").map(Number);
   const startsAt = Date.UTC(y, m - 1, d, 17);
   const monday = new Date(startsAt).getUTCDay() === 1;
@@ -255,7 +311,7 @@ function CreateSeason({ busy, act, next }: { busy: boolean; act: Act; next: numb
       className="mt-4 flex flex-wrap items-end gap-2 border-t border-gold/15 pt-4"
       onSubmit={(e) => {
         e.preventDefault();
-        void act("/api/admin/season", { action: "create", name, startsAt }, "Season planned.");
+        void act("/api/admin/season", { action: "create", name, startsAt, powers, terrain }, "Season planned.");
       }}
     >
       <label className="text-xs text-parchment/60">
@@ -266,9 +322,21 @@ function CreateSeason({ busy, act, next }: { busy: boolean; act: Act; next: numb
         Monday (opens 17:00 UTC)
         <input type="date" className={`${input} mt-0.5 block`} value={date} onChange={(e) => setDate(e.target.value)} />
       </label>
+      <label className="flex items-center gap-1.5 text-xs text-parchment/70">
+        <input type="checkbox" checked={terrain} onChange={(e) => setTerrain(e.target.checked)} />
+        Terrain
+      </label>
+      <label className="flex items-center gap-1.5 text-xs text-parchment/70">
+        <input type="checkbox" checked={powers} onChange={(e) => setPowers(e.target.checked)} />
+        Banner powers
+      </label>
       <button className={btn} disabled={busy || name.trim().length < 3 || !monday}>
         Plan the season
       </button>
+      <span className="basis-full text-[11px] text-parchment/45">
+        Open Banners are set when you plan it: {LAUNCH_BANNERS.length} at first, then one more at each threshold of sworn
+        players ({BANNER_UNLOCKS.map((u) => `${u.faction} at ${u.sworn}`).join(", ")}).
+      </span>
       {!monday && <span className="text-xs text-[#e7b4a8]">Pick a Monday.</span>}
     </form>
   );
@@ -280,7 +348,7 @@ function Events({ state, busy, act }: { state: AdminState; busy: boolean; act: A
   const [date, setDate] = useState(soon.toISOString().slice(0, 10));
   const [hour, setHour] = useState(soon.getUTCHours());
   const [zone, setZone] = useState<{ x: number; y: number } | null>(null);
-  const size = type === "tithe" ? TITHE_SIZE : type === "plague" ? PLAGUE_SIZE : 0;
+  const size = type === "tithe" ? TITHE_SIZE : type === "plague" ? PLAGUE_SIZE : type === "blitz" ? BLITZ_SIZE : 0;
   const [yy, mm, dd] = date.split("-").map(Number);
   const startsAt = Date.UTC(yy, mm - 1, dd, hour);
   const tooSoon = startsAt < Date.now() + EVENT_NOTICE_HOURS * 3_600_000;
@@ -309,7 +377,7 @@ function Events({ state, busy, act }: { state: AdminState; busy: boolean; act: A
         }}
       >
         <div className="flex gap-1">
-          {(["tithe", "plague", "rush"] as EventType[]).map((t) => (
+          {(["tithe", "plague", "rush", "blitz"] as EventType[]).map((t) => (
             <button
               type="button"
               key={t}
@@ -324,6 +392,8 @@ function Events({ state, busy, act }: { state: AdminState; busy: boolean; act: A
           {type === "tithe" && "3×3 zone worth ×3 points for 24 h. One per day."}
           {type === "plague" && "4×4 zone turned neutral; its soldiers go back to reserve. One per season."}
           {type === "rush" && "No wet ink for 1 hour. One per week."}
+          {type === "blitz" &&
+            `${BLITZ_SIZE}×${BLITZ_SIZE} zone, Friday 17:00 to Sunday 17:00 UTC: the Renown won there is ranked apart, the top ${BLITZ_PODIUM} badged. Starts on a Friday at 17:00 UTC; one per week.`}
         </p>
         <div className="flex items-end gap-2">
           <label className="text-xs text-parchment/60">

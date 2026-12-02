@@ -6,6 +6,7 @@
  */
 import { EXCLUDED_WALLETS } from "@config/game";
 import { FACTION_BY_ID, FACTION_IDS, type FactionId } from "@/lib/factions";
+import { cellId, cellLabel } from "@/lib/map/layout";
 import { roman } from "@/lib/roman";
 
 export interface MonkFacts {
@@ -27,6 +28,14 @@ export interface MonkFacts {
   new_kings?: { faction: FactionId; wallet: string }[];
   /** the Banner ahead in the season */
   leader?: { faction: FactionId; points: number } | null;
+  /** rule 12 (powers): Kings' bounties claimed this hour (the cell where the King stood) */
+  bounty_claims?: { faction: FactionId; from: FactionId; king: string; x: number; y: number; renown: number }[];
+  /** the Weekend Blitz that ended with this hour: its podium */
+  blitz_podium?: { wallet: string; faction: FactionId | null; rank: number; renown: number }[];
+  /** rule 12 (powers): war horns answered this hour */
+  horns?: { faction: FactionId; x: number; y: number; rallied: number; hours: number }[];
+  /** rule 12 (powers): the bounties posted for the next hour */
+  bounties?: { faction: FactionId; wallet: string; cell: number; x: number; y: number }[];
 }
 
 export interface MonkEntry {
@@ -97,6 +106,22 @@ export function monkLine(facts: MonkFacts): string {
   if (facts.best && allowed(facts.best.wallet)) {
     const of = facts.best.faction ? ` of ${name(facts.best.faction)}` : "";
     lines.push(`Most renowned was ${monkWallet(facts.best.wallet)}${of}, with ${pts(facts.best.renown)} Renown.`);
+  }
+  const podium = (facts.blitz_podium ?? []).filter((p) => allowed(p.wallet));
+  if (podium.length) {
+    const who = podium.map((p) => `${monkWallet(p.wallet)}${p.faction && FACTION_BY_ID[p.faction] ? ` of ${name(p.faction)}` : ""} (${pts(p.renown)} Renown)`);
+    lines.push(`The Blitz is over; first was ${who[0]}${who.length > 1 ? `, then ${who.slice(1).join(" and ")}` : ""}.`);
+  }
+  for (const h of facts.horns ?? []) {
+    if (!FACTION_BY_ID[h.faction]) continue;
+    lines.push(
+      `The war horn of ${name(h.faction)} sounded over ${cellLabel(cellId(h.x, h.y))}; ${say(h.rallied)} answered, and the field scores double for them ${say(h.hours)} hours.`,
+    );
+  }
+  for (const b of facts.bounty_claims ?? []) {
+    if (!FACTION_BY_ID[b.faction] || !FACTION_BY_ID[b.from]) continue;
+    const king = allowed(b.king) ? ` ${monkWallet(b.king)}` : "";
+    lines.push(`${name(b.faction)} took ${cellLabel(cellId(b.x, b.y))} from under the King${king} of ${name(b.from)}, and shared the bounty of ${pts(b.renown)} Renown.`);
   }
   for (const k of facts.new_kings ?? []) {
     if (!FACTION_BY_ID[k.faction] || !allowed(k.wallet)) continue;

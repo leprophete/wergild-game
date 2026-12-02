@@ -1,7 +1,7 @@
 "use client";
 
 import { seasonLabel, shownSeason } from "@/lib/season";
-import { TOKEN_DECIMALS } from "@config/game";
+import { HORN_COOLDOWN_HOURS, HORN_RALLY_MINUTES, TOKEN_DECIMALS } from "@config/game";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
 import { FACTIONS, FACTION_BY_ID, FACTION_IDS, type FactionId } from "@/lib/factions";
@@ -12,10 +12,12 @@ import { warMove } from "@/lib/map/demoWar";
 import { computeAdvances, computeBattles } from "@/lib/map/battles";
 import { BattlePanel } from "./BattlePanel";
 import { payloadToCells } from "@/lib/map/remote";
+import { setVeiled } from "@/lib/map/veil";
+import type { Bounty } from "@/lib/game/score";
 import { useLiveMap } from "@/lib/map/useLiveMap";
 import WarStrip from "./WarStrip";
 import WarTutorial, { HowTheWarWorks } from "./WarTutorial";
-import { playerForce, type CellState, type FeedEntry, type GameEvent, type PlayerState } from "@/lib/map/state";
+import { hornReadyAt, hornState, playerForce, type CellState, type FeedEntry, type GameEvent, type PlayerState, type WarHorn } from "@/lib/map/state";
 import { filterMatches, type MapFilter, type MapMode } from "@/lib/map/render";
 import { supabaseConfigured } from "@/lib/supabase/client";
 import MapCanvas, { type FrameBox, type MapApi } from "./MapCanvas";
@@ -24,6 +26,7 @@ import { MapIlluminations } from "./Illuminations";
 import { FRAME_RECT, FRAMED_EXTENT, FRAMED_EXTENT_RIDER, MAP_RATIO, MAP_RATIO_RIDER, RIDER_RECT } from "@/lib/map/illuminations";
 import { Chronicle, buildChronicle, type Capture } from "./Chronicle";
 import { CaptureDialog } from "./CaptureDialog";
+import { WarReportDialog, cellsHeldBy, demoBestTake } from "./WarReport";
 import { GuideCard, canDeployOn, deployTargets, useFirstDeployGuide } from "./Guide";
 import { play } from "@/lib/sound";
 import { MiniBanners, TopBar } from "./TopBar";
@@ -46,7 +49,7 @@ interface World {
   cells: CellState[];
   events: GameEvent[];
   feed: FeedEntry[];
-  season: { number: number; name: string; startsAt: number; endsAt: number };
+  season: { number: number; name: string; startsAt: number; endsAt: number; open?: FactionId[] | null; terrain?: boolean; powers?: boolean };
   scores: Record<FactionId, number>;
   lastHour: Record<FactionId, number>;
   /** cells taken while this page is open (newest first): the Chronicle */
@@ -61,6 +64,12 @@ interface World {
   recent?: Capture[];
   /** no season running: the demo season's final map, read only (no account, no action) */
   frozen?: boolean;
+  /** rule 12 (powers): the Kings' bounties of this hour */
+  bounties?: Bounty[];
+  /** rule 12 (powers): war horns sounded lately, or still doubling */
+  horns?: WarHorn[];
+  /** rule 12: the names fortresses bear (local cell id → name) */
+  fortressNames?: Record<number, string>;
 }
 
 /** Live data from Supabase; demo data when Supabase isn't configured or with ?demo in the URL. */
@@ -86,6 +95,18 @@ function useWorld() {
         { at: now - 41 * 60_000, faction: "unburied", cell: 9 * 48 + 37 },
       ],
       hours: [1, 2, 3, 4].map((k) => [hour - k * 3_600_000, FACTIONS.map((f) => Math.max(0, fake.lastHour[f.id] - k * 3))]),
+      // the demo plays with rule 12 on: terrain, and a bounty on each Banner's strongest held cell
+      season: { ...fake.season, terrain: true, powers: true },
+      bounties: FACTIONS.flatMap((f) => {
+        const best = fake.cells
+          .filter((c) => c.owner === f.id && !STATIC_CELLS[c.id].baseOf)
+          .reduce<CellState | null>((b, c) => ((c.forces[f.id] ?? 0) > (b?.forces[f.id] ?? 0) ? c : b), null);
+        return best ? [{ cell: best.id, faction: f.id }] : [];
+      }),
+      // and one war horn calling the Goblins to the Dwarf Forge, sounded 12 minutes ago
+      horns: [{ cell: 9 * 48 + 17, faction: "goblins", needed: 5, rallied: 3, blownAt: now - 12 * 60_000, from: null, until: null }],
+      // and a fortress named by its holder in an earlier season
+      fortressNames: { [12 * 48 + 16]: "The Red Bastion" },
     });
   }, [demo]);
 
@@ -133,6 +154,7 @@ function useWorld() {
   useEffect(() => {
     if (demo || !payload) return;
     const cells = payloadToCells(payload);
+    setVeiled((payload.veiled ?? []).map((i) => FACTION_IDS[i]));
     // activity feed: what changed hands since the last snapshot
     const fresh: FeedEntry[] = [];
     const taken: Capture[] = [];
@@ -165,6 +187,9 @@ function useWorld() {
       lastBattleAt: payload.lastBattleAt ?? null,
       recent: (payload.recent ?? []).map(([cell, f, at]) => ({ at, faction: FACTION_IDS[f], cell })),
       frozen: !!payload.frozen,
+      bounties: (payload.bounties ?? []).map(([cell, f]) => ({ cell, faction: FACTION_IDS[f] })),
+      horns: payload.horns ?? [],
+      fortressNames: Object.fromEntries(payload.fortressNames ?? []),
     }));
   }, [demo, payload]);
 
@@ -301,6 +326,7 @@ export default function MapClient() {
             excluded: account.excluded,
             renown: account.renown,
             forageRenown: account.forageRenown,
+            bestTake: account.bestTake,
           }
         : null
       : world.player && demoPlayer(world.player);
@@ -332,6 +358,7 @@ export default function MapClient() {
   // the capture for X
   const [mapApi, setMapApi] = useState<MapApi | null>(null);
   const [capturing, setCapturing] = useState(false);
+  const [reporting, setReporting] = useState(false);
 
   // full screen (the ⤢ button): the map takes the whole screen, the panel is a drawer on the right
   const [full, setFull] = useState(false);
@@ -554,6 +581,14 @@ export default function MapClient() {
     if (took) feedPush(`${FACTION_BY_ID[took].name} took ${cellLabel(selected)}`, { faction: took, cell: selected });
     return null;
   };
+  // the King sounds the war horn over the selected cell (rule 12, with powers)
+  const soundHorn = async () => {
+    if (selected === null || !me) return null;
+    if (live) return post("/api/horn", { cellId: selected });
+    setWorld({ ...world, horns: [...(world.horns ?? []), { cell: selected, faction: me.faction, needed: 5, rallied: 0, blownAt: Date.now(), from: null, until: null }] });
+    feedPush(`The war horn of ${FACTION_BY_ID[me.faction].name} sounds over ${cellLabel(selected)}`);
+    return null;
+  };
   const withdraw = async (amount: number) => {
     if (selected === null || !me) return null;
     if (live) return post("/api/withdraw", { cellId: selected, amount });
@@ -573,6 +608,15 @@ export default function MapClient() {
   const cellPanel =
     selected !== null ? (
       <CellPanel
+        terrainOn={!!world.season.terrain}
+        bounty={world.bounties?.find((b) => b.cell === selected)?.faction ?? null}
+        fortressName={world.fortressNames?.[selected] ?? null}
+        horns={(world.horns ?? []).filter((h) => h.cell === selected && hornState(h, Date.now(), HORN_RALLY_MINUTES) !== "spent")}
+        horn={
+          world.season.powers && me?.king && !frozen
+            ? { readyAt: hornReadyAt(world.horns ?? [], me.faction, HORN_COOLDOWN_HOURS, Date.now()), onSound: soundHorn }
+            : undefined
+        }
         cells={cells}
         cellId={selected}
         player={me}
@@ -601,7 +645,7 @@ export default function MapClient() {
   const panel = (
     <>
       {me ? (
-        <MyArmy player={me} deployed={deployed} />
+        <MyArmy player={me} deployed={deployed} onReport={() => setReporting(true)} />
       ) : account ? (
         <ChooseBannerCard soldiers={account.soldiers} />
       ) : (
@@ -651,6 +695,7 @@ export default function MapClient() {
             scores={world.scores}
             lastHour={world.lastHour}
             myFaction={me?.faction ?? null}
+            open={world.season.open ?? null}
             onPick={() => router.push("/ranking")}
             gains={scoreTick ? { at: scoreTick.at, by: scoreTick.gains } : undefined}
           />
@@ -698,6 +743,8 @@ export default function MapClient() {
               selectedId={selected}
               filter={filter}
               events={world.events}
+              bounties={world.bounties}
+              horns={world.horns}
               seasonTitle={season.name}
               seasonSub={sub}
               onSelect={select}
@@ -872,6 +919,17 @@ export default function MapClient() {
       </section>
       <WarTutorial />
       {knell && <KnellOverlay season={knell} onClose={closeKnell} />}
+      {reporting && me && (
+        <WarReportDialog
+          api={mapApi}
+          data={{
+            player: live ? me : { ...me, bestTake: demoBestTake(cells, me.faction, Date.now()) },
+            cellsHeld: cellsHeldBy(cells, me.faction),
+            season,
+          }}
+          onClose={() => setReporting(false)}
+        />
+      )}
       {capturing && <CaptureDialog api={mapApi} season={season} scores={world.scores} onClose={() => setCapturing(false)} />}
     </div>
   );

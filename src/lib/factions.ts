@@ -19,6 +19,8 @@ export interface Faction {
   banner: string;
   crest: string;
   homelandImg: string;
+  /** Rule 12 — the Banner's power, in seasons played with powers (one line, shown on /join and /rules) */
+  power: { name: string; text: string };
 }
 
 export type Hatch = "vertical" | "horizontal" | "diagonal" | "dots" | "cross";
@@ -37,6 +39,7 @@ export const FACTIONS: Faction[] = [
     banner: img("banners", "goblins"),
     crest: img("crests", "goblins"),
     homelandImg: img("homelands", "goblins"),
+    power: { name: "Gold Fever", text: "Your mines yield 3 points an hour instead of 2." },
   },
   {
     id: "changelings",
@@ -49,6 +52,7 @@ export const FACTIONS: Faction[] = [
     banner: img("banners", "changelings"),
     crest: img("crests", "changelings"),
     homelandImg: img("homelands", "changelings"),
+    power: { name: "The Veil", text: "Enemies see your pawns, never your exact numbers." },
   },
   {
     id: "knaves",
@@ -61,6 +65,7 @@ export const FACTIONS: Faction[] = [
     banner: img("banners", "knaves"),
     crest: img("crests", "knaves"),
     homelandImg: img("homelands", "knaves"),
+    power: { name: "The Raid", text: "A cell you take scores the whole hour for you." },
   },
   {
     id: "unburied",
@@ -73,6 +78,7 @@ export const FACTIONS: Faction[] = [
     banner: img("banners", "unburied"),
     crest: img("crests", "unburied"),
     homelandImg: img("homelands", "unburied"),
+    power: { name: "Back from the Grave", text: "Fresh tokens dilute your seniority only half as much." },
   },
   {
     id: "wretches",
@@ -85,6 +91,7 @@ export const FACTIONS: Faction[] = [
     banner: img("banners", "wretches"),
     crest: img("crests", "wretches"),
     homelandImg: img("homelands", "wretches"),
+    power: { name: "The Uprising", text: "Your force counts ×1.25 wherever the leading Banner stands." },
   },
 ];
 

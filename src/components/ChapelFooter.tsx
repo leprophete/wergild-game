@@ -1,6 +1,6 @@
 import Link from "next/link";
 
-/** The secondary pages (the header menu keeps the Map, the Rules, the Chronicle, My Shield). */
+/** The secondary pages, also in the header menu (SiteNav). */
 const FOOTER_NAV = [
   ["/join", "The Banners"],
   ["/ranking", "The Ranking"],

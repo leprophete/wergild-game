@@ -45,6 +45,38 @@ const busy: MonkFacts = {
     assert.deepEqual(numbers, ["3.5", "120"]);
   });
 
+  await test("a King's bounty claimed: the cell, the King cut, the Renown from the facts", () => {
+    const line = monkLine({
+      hour: "2026-12-08T23:00:00Z",
+      taken: { knaves: 1 },
+      bounty_claims: [{ faction: "knaves", from: "goblins", king: W2, x: 2, y: 0, renown: 50 }],
+      leader: null,
+    });
+    console.log("   " + line);
+    assert.match(line, /The Knaves took A-3 from under the King 9aB…c1 of The Goblins, and shared the bounty of 50 Renown\./);
+    assert.ok(!line.includes(W2));
+  });
+
+  await test("a war horn answered", () => {
+    const line = monkLine({ hour: "2026-12-08T23:00:00Z", taken: {}, horns: [{ faction: "goblins", x: 17, y: 9, rallied: 5, hours: 6 }], leader: null });
+    console.log("   " + line);
+    assert.match(line, /The war horn of The Goblins sounded over J-18; five answered, and the field scores double for them six hours\./);
+  });
+
+  await test("the Blitz's podium", () => {
+    const line = monkLine({
+      hour: "2026-12-13T16:00:00Z",
+      taken: {},
+      blitz_podium: [
+        { wallet: W1, faction: "knaves", rank: 1, renown: 412.5 },
+        { wallet: W2, faction: "goblins", rank: 2, renown: 300 },
+      ],
+      leader: null,
+    });
+    console.log("   " + line);
+    assert.match(line, /The Blitz is over; first was 7xQ…f2 of The Knaves \(412\.5 Renown\), then 9aB…c1 of The Goblins \(300 Renown\)\./);
+  });
+
   await test("a quiet hour", () => {
     const line = monkLine({ hour: "2026-12-08T23:00:00Z", taken: {}, leader: null });
     console.log("   " + line);

@@ -28,6 +28,18 @@ export interface MeResponse {
   badges: string[];
   /** the largest holder of my Banner (by balance, excluded wallets aside): the Champion is King */
   king: boolean;
+  /**
+   * My finest prize of the week (the War Report): a cell my Banner took from another in the past
+   * 7 days, which it still holds and where I stand strongest now. Null if none.
+   */
+  bestTake: { cell: number; from: FactionId; at: number } | null;
+  /** rule 12: my Banner does not play this season (I may swear to an open one for free) */
+  bannerSealed: boolean;
+  /**
+   * Rule 12 — fortresses of the last season over that I may name (I won the most Renown on them),
+   * with the name I proposed and where it stands.
+   */
+  fortresses: { cell: number; season: number; name: string | null; status: "proposed" | "approved" | "rejected" | null }[];
 }
 
 /** GET /api/factions */
@@ -37,4 +49,9 @@ export interface BannerStatus {
   force: number;
   sharePct: number;
   closed: boolean;
+  /** rule 12: not playing this season (sealed), and how many sworn players open it */
+  sealed: boolean;
+  opensAt: number | null;
+  /** rule 12: the season is played with Banner powers */
+  powers: boolean;
 }

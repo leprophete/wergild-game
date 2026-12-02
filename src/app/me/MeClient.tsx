@@ -1,7 +1,12 @@
 "use client";
 
 import Link from "next/link";
+import { useState } from "react";
 import { DIMINISHING_THRESHOLD, TOKEN_DECIMALS, VETERAN_MAX_DAYS } from "@config/game";
+import { FORTRESS_NAME_MAX, fortressNameProblem } from "@/lib/game/names";
+import type { MeResponse } from "@/lib/game/types";
+import { cellLabel } from "@/lib/map/layout";
+import { roman } from "@/lib/roman";
 import { FACTION_BY_ID } from "@/lib/factions";
 import { useSession } from "@/components/wallet/SessionProvider";
 import { useWalletModal } from "@/components/wallet/WalletModal";
@@ -22,6 +27,66 @@ function Stat({ label, value, hint }: { label: string; value: string; hint?: str
       <div className="mt-0.5 font-book text-xl text-parchment">{value}</div>
       {hint && <div className="text-[11px] text-parchment/45">{hint}</div>}
     </div>
+  );
+}
+
+/** Rule 12 — the fortresses I held best last season: I carve their names (the admin approves). */
+function FortressNames({ fortresses }: { fortresses: MeResponse["fortresses"] }) {
+  return (
+    <section className="mt-8">
+      <h2 className="font-display text-sm tracking-[0.18em] text-gold">FORTRESSES TO NAME</h2>
+      <p className="mt-1 font-book italic text-parchment/70">
+        You won the most Renown on these fortresses in Season {roman(fortresses[0].season)}. Name them: once the heralds
+        approve, they bear your name in the seasons to come.
+      </p>
+      <ul className="mt-3 space-y-3">
+        {fortresses.map((f) => (
+          <FortressName key={f.cell} f={f} />
+        ))}
+      </ul>
+    </section>
+  );
+}
+
+function FortressName({ f }: { f: MeResponse["fortresses"][number] }) {
+  const { refresh } = useSession();
+  const [name, setName] = useState(f.name ?? "");
+  const [state, setState] = useState<{ busy: boolean; error: string | null }>({ busy: false, error: null });
+  const problem = name ? fortressNameProblem(name) : null;
+  const submit = async (e: React.FormEvent) => {
+    e.preventDefault();
+    setState({ busy: true, error: null });
+    const r = await fetch("/api/fortress-name", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ cellId: f.cell, name }) }).catch(() => null);
+    const j = r ? await r.json().catch(() => ({})) : {};
+    setState({ busy: false, error: r?.ok ? null : (j.message ?? "The scribes could not be reached.") });
+    if (r?.ok) await refresh();
+  };
+  return (
+    <li className="rounded-md border border-gold/20 bg-white/[0.03] px-4 py-3">
+      <div className="text-[11px] font-medium uppercase tracking-wider text-parchment/50">Fortress {cellLabel(f.cell)}</div>
+      {f.status === "approved" ? (
+        <p className="mt-1 font-book text-lg text-parchment">“{f.name}” — carved.</p>
+      ) : (
+        <form onSubmit={submit} className="mt-1 flex flex-wrap items-center gap-2">
+          <input
+            value={name}
+            onChange={(e) => setName(e.target.value)}
+            maxLength={FORTRESS_NAME_MAX}
+            placeholder="The Red Bastion"
+            aria-label={`Name of the fortress ${cellLabel(f.cell)}`}
+            className="min-w-0 flex-1 border-0 border-b border-gold/40 bg-transparent px-1 py-0.5 font-book text-[17px] text-parchment focus:border-gold focus:outline-none"
+          />
+          <button type="submit" disabled={state.busy || !name || !!problem} className="rounded-md bg-gold px-3 py-1 text-sm font-semibold text-charcoal disabled:opacity-50">
+            {f.status === "proposed" ? "Change" : "Carve"}
+          </button>
+          <span className="w-full text-[12px] text-parchment/55">
+            {problem ??
+              state.error ??
+              (f.status === "proposed" ? `“${f.name}” awaits the heralds.` : f.status === "rejected" ? `“${f.name}” was refused: choose another.` : `Up to ${FORTRESS_NAME_MAX} letters.`)}
+          </span>
+        </form>
+      )}
+    </li>
   );
 }
 
@@ -96,10 +161,12 @@ export default function MeClient() {
         <Stat label="Banner changes left" value={String(me.switchesLeft)} hint="this season" />
       </div>
 
+      {me.fortresses?.length > 0 && <FortressNames fortresses={me.fortresses} />}
+
       <section className="mt-8">
         <h2 className="font-display text-sm tracking-[0.18em] text-gold">BADGES</h2>
         {me.badges.length === 0 ? (
-          <p className="mt-3 font-book italic text-parchment/70">No badge yet. The ten most renowned of each season are honoured for ever.</p>
+          <p className="mt-3 font-book italic text-parchment/70">No badge yet. The ten most renowned of each season, and the three of each Weekend Blitz, are honoured for ever.</p>
         ) : (
           <ul className="mt-2 flex flex-wrap gap-2">
             {me.badges.map((b) => (

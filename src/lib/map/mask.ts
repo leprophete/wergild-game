@@ -67,3 +67,58 @@ export const WATCHTOWER_CELLS: [number, number][] = [
   [22, 13],
   [26, 17],
 ];
+
+/**
+ * Terrain (display only for now: the rules do not read it yet). Engraved marks from
+ * public/map/terrain/{kind}.webp (scripts/gen-terrain.mjs), each on its own land cell, never on
+ * a bridge, a base camp or a watchtower (tests/terrain.test.ts).
+ *   mine      the hills: two for the Gnawing Pits, one for each other homeland
+ *   fortress  the four bridgeheads off Knave's Hollow, and the two marches between homelands
+ *   marsh     the Cradle Fen, the east coast, the south
+ *   ruins     the three ruins of Knave's Hollow
+ */
+export type TerrainKind = "mine" | "fortress" | "marsh" | "ruins";
+export const TERRAIN_KINDS: TerrainKind[] = ["mine", "fortress", "marsh", "ruins"];
+export const TERRAIN_CELLS: Record<TerrainKind, [number, number][]> = {
+  mine: [
+    [20, 4],
+    [8, 10],
+    [42, 4],
+    [43, 22],
+    [6, 23],
+  ],
+  fortress: [
+    [16, 12],
+    [32, 12],
+    [19, 18],
+    [29, 18],
+    [10, 14],
+    [40, 16],
+  ],
+  marsh: [
+    [7, 20],
+    [13, 22],
+    [19, 23],
+    [44, 19],
+    [30, 26],
+  ],
+  ruins: [
+    [20, 15],
+    [28, 15],
+    [22, 16],
+  ],
+};
+
+const TERRAIN_BY_CELL = new Map<number, TerrainKind>(
+  TERRAIN_KINDS.flatMap((k) => TERRAIN_CELLS[k].map(([x, y]) => [y * 48 + x, k] as [number, TerrainKind])),
+);
+/** The terrain of a cell (local id y * 48 + x), if any. */
+export const terrainAt = (id: number): TerrainKind | null => TERRAIN_BY_CELL.get(id) ?? null;
+
+/** Rule 12 — what each terrain does, in one line (shown when the season plays with terrain). */
+export const TERRAIN_TEXT: Record<TerrainKind, { name: string; effect: string }> = {
+  mine: { name: "Mine", effect: "2 pts/h" },
+  fortress: { name: "Fortress", effect: "its holder counts ×1.5" },
+  marsh: { name: "Marsh", effect: "soldiers stay 2 h" },
+  ruins: { name: "Ruins", effect: "hold all three to double your watchtowers" },
+};

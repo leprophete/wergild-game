@@ -30,9 +30,11 @@ export interface PlayerState {
   /** this season's Renown, and the part of it won by Forage (shown under the Champion) */
   renown?: number;
   forageRenown?: number;
+  /** the War Report's finest prize of the week (see MeResponse.bestTake) */
+  bestTake?: { cell: number; from: FactionId; at: number } | null;
 }
 
-export type EventType = "tithe" | "plague" | "rush";
+export type EventType = "tithe" | "plague" | "rush" | "blitz";
 export interface GameEvent {
   id: string;
   type: EventType;
@@ -95,3 +97,29 @@ export function isContested(c: CellState): boolean {
 
 export const inZone = (x: number, y: number, z: GameEvent["zone"]) =>
   !!z && x >= z.x && x < z.x + z.w && y >= z.y && y < z.y + z.h;
+
+/** Rule 12 (powers) — a war horn sounded by a King over a cell (GET /api/map). */
+export interface WarHorn {
+  cell: number;
+  faction: FactionId;
+  /** members who must answer, and how many have */
+  needed: number;
+  rallied: number;
+  blownAt: number;
+  /** answered: the scored hours it doubles, [from, until) — null while it calls */
+  from: number | null;
+  until: number | null;
+}
+
+/** calling (waiting for its members), answered (doubling, or about to), or spent */
+export function hornState(h: WarHorn, now: number, rallyMinutes: number): "calling" | "answered" | "spent" {
+  if (h.until !== null) return h.until > now ? "answered" : "spent";
+  return h.blownAt + rallyMinutes * 60_000 > now ? "calling" : "spent";
+}
+
+/** When a Banner's King may sound the horn again (null: now). */
+export function hornReadyAt(horns: WarHorn[], faction: FactionId, cooldownHours: number, now: number): number | null {
+  const last = Math.max(0, ...horns.filter((h) => h.faction === faction).map((h) => h.blownAt));
+  const at = last + cooldownHours * 3_600_000;
+  return last && at > now ? at : null;
+}

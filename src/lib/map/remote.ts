@@ -1,11 +1,13 @@
 import type { SupabaseClient } from "@supabase/supabase-js";
-import { GRID_W } from "@config/game";
+import { GRID_W, HORN_COOLDOWN_HOURS } from "@config/game";
 import { FACTION_IDS, type FactionId } from "@/lib/factions";
-import type { CellState, GameEvent } from "./state";
+import type { CellState, GameEvent, WarHorn } from "./state";
 
 /** Wire format of GET /api/map — compact, one entry per cell in local id order (y * 48 + x). */
 export interface MapPayload {
-  season: { id: number; number: number; name: string; startsAt: number; endsAt: number };
+  season: { id: number; number: number; name: string; startsAt: number; endsAt: number; powers?: boolean; terrain?: boolean; open?: FactionId[] | null };
+  /** rule 12 (powers): Banner indexes whose numbers are veiled (rounded) — the Changelings */
+  veiled?: number[];
   /** [ownerIndex | -1, contested 0/1] per cell */
   cells: [number, 0 | 1][];
   /** [localCellId, factionIndex, force] */
@@ -20,6 +22,12 @@ export interface MapPayload {
   lastBattleAt?: number | null;
   /** cells taken in the last hour, oldest first: [localCellId, new owner index, captured_at (ms)] (war mode: arrows, replay) */
   recent?: [number, number, number][];
+  /** rule 12 (powers): the Kings' bounties of this hour — [localCellId, King's Banner index] */
+  bounties?: [number, number][];
+  /** rule 12 (powers): war horns sounded in the last HORN_COOLDOWN_HOURS, or still doubling */
+  horns?: WarHorn[];
+  /** rule 12: the names fortresses bear, carved by their namers in earlier seasons — [localCellId, name] */
+  fortressNames?: [number, string][];
   generatedAt: number;
   /** no season is running: this is the demo season's final map (Season 0), read only */
   frozen?: boolean;
@@ -47,7 +55,7 @@ const fIndex = (f: string | null) => (f ? FACTION_IDS.indexOf(f as FactionId) : 
 export async function loadMapPayload(sb: SupabaseClient): Promise<MapPayload | null> {
   const { data: active, error: sErr } = await sb
     .from("seasons")
-    .select("id, number, name, starts_at, ends_at")
+    .select("id, number, name, starts_at, ends_at, powers, terrain, open_factions")
     .eq("status", "active")
     .maybeSingle();
   if (sErr) throw sErr;
@@ -55,7 +63,7 @@ export async function loadMapPayload(sb: SupabaseClient): Promise<MapPayload | n
   if (!season) {
     const { data: demo, error: dErr } = await sb
       .from("seasons")
-      .select("id, number, name, starts_at, ends_at")
+      .select("id, number, name, starts_at, ends_at, powers, terrain, open_factions")
       .eq("number", 0)
       .eq("status", "ended")
       .maybeSingle();
@@ -65,7 +73,7 @@ export async function loadMapPayload(sb: SupabaseClient): Promise<MapPayload | n
   if (!season) return null;
   const frozen = !active;
 
-  const [cells, strengths, events, ticks, battle] = await Promise.all([
+  const [cells, strengths, events, ticks, battle, chronicle, hornRows, named] = await Promise.all([
     fetchAll<{ id: number; x: number; y: number; owner_faction_id: string | null; contested: boolean; captured_at: string | null }>((a, b) =>
       sb.from("cells").select("id, x, y, owner_faction_id, contested, captured_at").eq("season_id", season.id).order("id").range(a, b),
     ),
@@ -90,6 +98,20 @@ export async function loadMapPayload(sb: SupabaseClient): Promise<MapPayload | n
       .order("captured_at", { ascending: false })
       .limit(1)
       .maybeSingle(),
+    // the Kings' bounties: posted by the last tick, good until the next one
+    season.powers && active
+      ? sb.from("monk_chronicle").select("hour, facts").eq("season_id", season.id).order("hour", { ascending: false }).limit(1).maybeSingle()
+      : Promise.resolve({ data: null, error: null }),
+    season.powers && active
+      ? sb
+          .from("war_horns")
+          .select("cell_id, faction_id, needed, rallied, blown_at, doubles_from, doubles_until")
+          .eq("season_id", season.id)
+          .or(`blown_at.gt.${new Date(Date.now() - HORN_COOLDOWN_HOURS * 3_600_000).toISOString()},doubles_until.gt.${new Date().toISOString()}`)
+          .order("blown_at")
+      : Promise.resolve({ data: null, error: null }),
+    // approved names only (RLS); the latest wins
+    sb.from("fortress_names").select("x, y, name, seasons!inner(number)").eq("status", "approved").lt("seasons.number", season.number),
   ]);
   if (events.error) throw events.error;
   // the last battle is extra: if it cannot be read, the strip simply leaves it out
@@ -132,19 +154,58 @@ export async function loadMapPayload(sb: SupabaseClient): Promise<MapPayload | n
     .slice(0, 8)
     .map(([h, pts]) => [Date.parse(h), pts.map((v) => Math.round(v * 10) / 10)] as [number, number[]]);
 
+  // a bounty is good for the hour after the tick that posted it (the facts' hour + 2 h)
+  const facts = (chronicle.data as { hour: string; facts: { bounties?: { faction: string; x: number; y: number }[] } } | null) ?? null;
+  const bounties: [number, number][] =
+    !chronicle.error && facts && Date.parse(facts.hour) + 2 * 3_600_000 > Date.now()
+      ? (facts.facts.bounties ?? []).filter((b) => fIndex(b.faction) >= 0).map((b) => [b.y * GRID_W + b.x, fIndex(b.faction)])
+      : [];
+
+  type HornRow = { cell_id: number; faction_id: string; needed: number; rallied: number; blown_at: string; doubles_from: string | null; doubles_until: string | null };
+  const horns: WarHorn[] = hornRows.error
+    ? []
+    : ((hornRows.data ?? []) as HornRow[])
+        .filter((h) => localOf.has(h.cell_id) && fIndex(h.faction_id) >= 0)
+        .map((h) => ({
+          cell: localOf.get(h.cell_id)!,
+          faction: h.faction_id as FactionId,
+          needed: h.needed,
+          rallied: h.rallied,
+          blownAt: Date.parse(h.blown_at),
+          from: h.doubles_from ? Date.parse(h.doubles_from) : null,
+          until: h.doubles_until ? Date.parse(h.doubles_until) : null,
+        }));
+
+  const fortressNames: [number, string][] = [];
+  if (!named.error) {
+    const latest = new Map<number, { n: number; name: string }>();
+    for (const r of (named.data ?? []) as unknown as { x: number; y: number; name: string; seasons: { number: number } }[]) {
+      const id = r.y * GRID_W + r.x;
+      if ((latest.get(id)?.n ?? -1) < r.seasons.number) latest.set(id, { n: r.seasons.number, name: r.name });
+    }
+    for (const [id, v] of latest) fortressNames.push([id, v.name]);
+  }
+
   return {
     hours,
+    ...(bounties.length ? { bounties } : {}),
+    ...(fortressNames.length ? { fortressNames } : {}),
+    ...(horns.length ? { horns } : {}),
     season: {
       id: season.id,
       number: season.number,
       name: season.name,
       startsAt: Date.parse(season.starts_at),
       endsAt: Date.parse(season.ends_at),
+      powers: !!season.powers,
+      terrain: !!season.terrain,
+      open: (season.open_factions as FactionId[] | null) ?? null,
     },
     cells: outCells,
     strengths: strengths
       .filter((s) => localOf.has(s.cell_id))
-      .map((s) => [localOf.get(s.cell_id)!, fIndex(s.faction_id), Number(s.force)]),
+      .map((s) => [localOf.get(s.cell_id)!, fIndex(s.faction_id), veil(Number(s.force), !!season.powers && s.faction_id === "changelings")]),
+    ...(season.powers ? { veiled: [fIndex("changelings")] } : {}),
     events: (events.data ?? []).map((e) => ({
       id: String(e.id),
       type: e.type,
@@ -160,6 +221,16 @@ export async function loadMapPayload(sb: SupabaseClient): Promise<MapPayload | n
     generatedAt: Date.now(),
     ...(frozen ? { frozen: true } : {}),
   };
+}
+
+/**
+ * Rule 12 — the Changelings' Veil: their numbers leave the server rounded to one significant
+ * figure (623 → 600, 1 480 → 1 000, 18 400 → 20 000); the pawns still show their strength.
+ */
+export function veil(force: number, veiled: boolean): number {
+  if (!veiled || force < 10) return force;
+  const p = 10 ** Math.floor(Math.log10(force));
+  return Math.round(force / p) * p;
 }
 
 /** Rebuilds the renderer's CellState[] from the wire payload. */

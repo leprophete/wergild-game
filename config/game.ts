@@ -53,6 +53,52 @@ export const BONUS_CELL_POINTS = 3;
 /** The Banner last in the season's points scores ×OUTSIDER_MULTIPLIER at every hour (all tied last; nobody if all level). */
 export const OUTSIDER_MULTIPLIER = 1.5;
 
+// Rule 12 — Terrain and Banner powers. Both are switched on per season (seasons.terrain,
+// seasons.powers, chosen in /admin when the season is planned); a season without them plays the
+// rules above unchanged. The same numbers live in Postgres (banner_strength, cell_points_for,
+// score_tick, game_action, apply_balance in supabase/migrations/20261203120000_banners_and_terrain.sql).
+/** A mine scores this many times a plain cell; for the Goblins, GOBLIN_MINE_MULTIPLIER instead. */
+export const MINE_MULTIPLIER = 2;
+export const GOBLIN_MINE_MULTIPLIER = 3;
+/** The Banner holding a fortress counts its strength there ×FORTRESS_DEFENSE. */
+export const FORTRESS_DEFENSE = 1.5;
+/** Soldiers sent into a marsh stay COOLDOWN_MINUTES × MARSH_COOLDOWN_FACTOR. */
+export const MARSH_COOLDOWN_FACTOR = 2;
+/** The Banner that holds every ruin at the full hour scores its watchtowers ×RUINS_TOWER_MULTIPLIER. */
+export const RUINS_TOWER_MULTIPLIER = 2;
+/** Wretches: their strength counts ×UPRISING_MULTIPLIER on a cell where the season's leader stands. */
+export const UPRISING_MULTIPLIER = 1.25;
+/** Unburied: fresh tokens dilute their seniority only half as much (the other powers need no number). */
+export const UNBURIED_DILUTION = 0.5;
+/**
+ * The Kings' bounty (with powers): each tick posts, for each open Banner's King, the cell where he
+ * has the most soldiers (no Capital). Whoever takes it from his Banner during the next hour and
+ * holds it at the full hour shares KING_BOUNTY_RENOWN among the takers on it, by force.
+ */
+export const KING_BOUNTY_RENOWN = 50;
+/**
+ * The war horn (with powers): a King sounds it over a cell, once every HORN_COOLDOWN_HOURS for his
+ * Banner. If HORN_RALLY_MIN members (or HORN_RALLY_PCT of the Banner's active members if fewer,
+ * never under 2) deploy or move onto it within HORN_RALLY_MINUTES, the cell scores
+ * ×HORN_MULTIPLIER for that Banner for the next HORN_HOURS scored hours, whenever it holds it.
+ */
+export const HORN_COOLDOWN_HOURS = 6;
+export const HORN_RALLY_MINUTES = 60;
+export const HORN_RALLY_MIN = 5;
+export const HORN_RALLY_PCT = 0.2;
+export const HORN_HOURS = 6;
+export const HORN_MULTIPLIER = 2;
+/**
+ * Banners opened step by step: a new season opens LAUNCH_BANNERS, plus each of BANNER_UNLOCKS whose
+ * threshold of sworn players (wallets with a Banner and soldiers, excluded wallets aside) is met
+ * when the season is planned. Never during a season.
+ */
+export const LAUNCH_BANNERS: ("goblins" | "changelings" | "knaves" | "unburied" | "wretches")[] = ["wretches", "goblins", "knaves"];
+export const BANNER_UNLOCKS: { faction: "goblins" | "changelings" | "knaves" | "unburied" | "wretches"; sworn: number }[] = [
+  { faction: "unburied", sworn: 150 },
+  { faction: "changelings", sworn: 300 },
+];
+
 // Rule 8 — Seasons (all times stored and computed in UTC)
 export const SEASON_DAYS = 14;
 /** Seasons start on Monday 17:00 UTC (18:00 Paris in winter, 19:00 in summer). */
@@ -75,6 +121,13 @@ export const TITHE_MULTIPLIER = 3;
 export const TITHE_HOURS = 24;
 export const PLAGUE_SIZE = 4;
 export const RUSH_HOURS = 1;
+/**
+ * The Weekend Blitz: a BLITZ_SIZE × BLITZ_SIZE zone from Friday 17:00 to Sunday 17:00 UTC
+ * (BLITZ_HOURS). The Renown won there is ranked apart; its top BLITZ_PODIUM are badged for ever.
+ */
+export const BLITZ_SIZE = 6;
+export const BLITZ_HOURS = 48;
+export const BLITZ_PODIUM = 3;
 
 // Anti-cheat
 export const ACTIONS_PER_MINUTE = 30;

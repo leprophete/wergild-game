@@ -120,8 +120,11 @@ export function MiniBanners({
   onPick,
   gains,
   lastHour,
+  open = null,
 }: {
   scores: Record<FactionId, number>;
+  /** rule 12: the Banners playing this season (null: all five); the sealed ones are not shown */
+  open?: FactionId[] | null;
   /** points scored at the last full hour, per Banner */
   lastHour?: Partial<Record<FactionId, number>>;
   myFaction: FactionId | null;
@@ -151,6 +154,7 @@ export function MiniBanners({
   }, []);
 
   const ranked = FACTIONS.map((f, i) => ({ f, i }))
+    .filter((e) => !open || open.includes(e.f.id))
     .sort((a, b) => scores[b.f.id] - scores[a.f.id] || a.i - b.i)
     .map((e) => e.f);
   const leader = ranked[0];

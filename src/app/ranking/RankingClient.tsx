@@ -4,7 +4,9 @@
 import { shownSeason } from "@/lib/season";
 import Link from "next/link";
 import { useCallback, useEffect, useState } from "react";
+import { BLITZ_PODIUM, GRID_W } from "@config/game";
 import { FACTION_BY_ID } from "@/lib/factions";
+import { cellLabel } from "@/lib/map/layout";
 import type { RankingResponse } from "@/lib/game/ranking";
 import { roman } from "@/lib/roman";
 import { useSession } from "@/components/wallet/SessionProvider";
@@ -115,6 +117,8 @@ export default function RankingClient() {
                 })}
               </ol>
             </section>
+
+            {data.blitz && <BlitzRanking blitz={data.blitz} me={data.me?.wallet ?? null} />}
 
             <section aria-labelledby="rk-renown" className="mt-[4cqw]">
               <h2 id="rk-renown" className={`font-display font-bold tracking-[0.2em] text-ink ${T.heading}`}>
@@ -283,6 +287,33 @@ function Rank({ n, lead }: { n: number; lead: boolean }) {
     <span className={`grid shrink-0 place-items-center font-display text-[clamp(16px,2.8cqw,22px)] font-semibold text-ink/85 ${T.rankBox}`}>
       {n}
     </span>
+  );
+}
+
+/** The Weekend Blitz: its own Renown ranking, under way or just over. */
+function BlitzRanking({ blitz, me }: { blitz: NonNullable<RankingResponse["blitz"]>; me: string | null }) {
+  const live = blitz.endsAt > Date.now();
+  const at = (t: number) => new Date(t).toUTCString().slice(0, 22).replace(/:00$/, "") + " UTC";
+  return (
+    <section aria-labelledby="rk-blitz" className="mt-[4cqw]">
+      <h2 id="rk-blitz" className={`font-display font-bold tracking-[0.2em] text-ink ${T.heading}`}>
+        THE WEEKEND BLITZ
+      </h2>
+      <p className={`mt-1 font-book italic leading-snug text-ink/85 ${T.note}`} suppressHydrationWarning>
+        Renown won inside its zone ({cellLabel(blitz.zone.y * GRID_W + blitz.zone.x)} to{" "}
+        {cellLabel((blitz.zone.y + blitz.zone.h - 1) * GRID_W + blitz.zone.x + blitz.zone.w - 1)}),{" "}
+        {live ? `until ${at(blitz.endsAt)}` : `ended ${at(blitz.endsAt)}`}. The top {BLITZ_PODIUM} are badged for ever.
+      </p>
+      {blitz.players.length === 0 ? (
+        <p className={`mt-3 font-book italic text-ink/85 ${T.note}`}>No Renown won in the zone yet.</p>
+      ) : (
+        <ol className="mt-2">
+          {blitz.players.map((p) => (
+            <PlayerRow key={p.wallet} p={p} mine={p.wallet === me} />
+          ))}
+        </ol>
+      )}
+    </section>
   );
 }
 

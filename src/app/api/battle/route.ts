@@ -1,4 +1,5 @@
 import { NextResponse, type NextRequest } from "next/server";
+import { veil } from "@/lib/map/remote";
 import { GRID_H, GRID_W } from "@config/game";
 import { FACTION_IDS, type FactionId } from "@/lib/factions";
 import { supabaseConfigured } from "@/lib/supabase/client";
@@ -27,7 +28,7 @@ export async function GET(req: NextRequest) {
   if (!ids.length || ids.length > 60) return NextResponse.json({ error: "bad_cells" }, { status: 400 });
   try {
     const sb = getAdminSupabase();
-    const { data: season, error: sErr } = await sb.from("seasons").select("id").eq("status", "active").maybeSingle();
+    const { data: season, error: sErr } = await sb.from("seasons").select("id, powers").eq("status", "active").maybeSingle();
     if (sErr) throw sErr;
     if (!season) return NextResponse.json({ top: {} } satisfies BattleHolders);
     const ys = [...new Set(ids.map((i) => Math.floor(i / GRID_W)))];
@@ -53,7 +54,8 @@ export async function GET(req: NextRequest) {
     const top: BattleHolders["top"] = {};
     for (const [wallet, { faction, force }] of [...sums.entries()].sort((a, b) => b[1].force - a[1].force)) {
       const list = (top[faction] ??= []);
-      if (list.length < 3) list.push({ wallet: short(wallet), force });
+      // rule 12: the Changelings' Veil
+      if (list.length < 3) list.push({ wallet: short(wallet), force: veil(force, !!season.powers && faction === "changelings") });
     }
     return NextResponse.json({ top } satisfies BattleHolders, { headers: { "Cache-Control": "no-store" } });
   } catch (e) {

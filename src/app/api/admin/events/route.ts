@@ -9,7 +9,7 @@ const schema = z.discriminatedUnion("action", [
   z
     .object({
       action: z.literal("schedule"),
-      type: z.enum(["tithe", "plague", "rush"]),
+      type: z.enum(["tithe", "plague", "rush", "blitz"]),
       x: z.number().int().min(0).max(G.GRID_W - 1).nullable(),
       y: z.number().int().min(0).max(G.GRID_H - 1).nullable(),
       startsAt: z.number().int(),
@@ -42,6 +42,8 @@ export async function POST(req: Request) {
           p_rush_hours: G.RUSH_HOURS,
           p_grid_w: G.GRID_W,
           p_grid_h: G.GRID_H,
+          p_blitz_size: G.BLITZ_SIZE,
+          p_blitz_hours: G.BLITZ_HOURS,
         });
   if (r.error) return adminError(r.error);
   console.info(`admin ${auth.wallet}: event ${body.action}`, body);

@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useRef, useState } from "react";
+import { shownForce, isVeiled } from "@/lib/map/veil";
 import { FACTION_BY_ID, type FactionId } from "@/lib/factions";
 import type { Battle } from "@/lib/map/battles";
 import type { CellState } from "@/lib/map/state";
@@ -100,9 +101,9 @@ export function BattlePanel({
               {/* eslint-disable-next-line @next/next/no-img-element */}
               <img src={fa.banner} alt="" className="mx-auto h-16 w-auto drop-shadow-[0_3px_4px_rgba(0,0,0,0.5)]" />
               <div className="mt-1 text-center font-display text-[12px] tracking-[0.08em] text-parchment">{fa.name}</div>
-              <div className="mt-1 text-center font-book text-[20px] font-semibold text-parchment">{fmt(force)}</div>
+              <div className="mt-1 text-center font-book text-[20px] font-semibold text-parchment">{shownForce(f, force)}</div>
               <div className="text-center font-book text-[13px] italic text-parchment/60">soldiers</div>
-              {was !== null && (
+              {was !== null && !isVeiled(f) && (
                 <div className={`text-center font-book text-[14px] ${force - was > 0 ? "text-[#4f7d3a]" : force - was < 0 ? "text-blood" : "text-parchment/60"}`}>
                   {signed(force - was)} <span className="text-[12px] italic text-parchment/55">· {since}</span>
                 </div>
@@ -119,7 +120,7 @@ export function BattlePanel({
                       <span className="truncate text-parchment/75">
                         {i + 1}. {h.wallet}
                       </span>
-                      <span className="text-parchment">{fmt(h.force)}</span>
+                      <span className="text-parchment">{shownForce(f, h.force)}</span>
                     </li>
                   ))}
                 </ol>

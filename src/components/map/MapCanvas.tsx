@@ -1,9 +1,11 @@
 "use client";
 
 import { useEffect, useRef, useState } from "react";
-import { GRID_W } from "@config/game";
+import { shownForce } from "@/lib/map/veil";
+import { GRID_W, HORN_MULTIPLIER, HORN_RALLY_MINUTES, KING_BOUNTY_RENOWN } from "@config/game";
+import type { Bounty } from "@/lib/game/score";
 import { FACTIONS, FACTION_BY_ID, type FactionId } from "@/lib/factions";
-import { rankedForces, type CellState, type GameEvent } from "@/lib/map/state";
+import { hornState, rankedForces, type CellState, type GameEvent, type WarHorn } from "@/lib/map/state";
 import { STATIC_CELLS, cellLabel } from "@/lib/map/layout";
 import { useNow } from "@/lib/useNow";
 import type { Advance, Battle } from "@/lib/map/battles";
@@ -13,6 +15,7 @@ import {
   WORLD_W,
   buildOverlayIndex,
   buildDecor,
+  loadTerrain,
   buildOverlayIndex as buildIndex,
   buildTerritoryGeometry,
   ownersKey,
@@ -46,6 +49,10 @@ interface Props {
   selectedId: number | null;
   filter: MapFilter;
   events: GameEvent[];
+  /** rule 12 (powers): the Kings' bounties of this hour (a crowned seal on the cell, war mode) */
+  bounties?: Bounty[];
+  /** rule 12 (powers): war horns (a horn seal on the cell, war mode) */
+  horns?: WarHorn[];
   seasonTitle: string;
   seasonSub: string;
   onSelect: (id: number | null) => void;
@@ -651,6 +658,7 @@ export default function MapCanvas(props: Props) {
       if (!mobile) imagery.prefetchMedium(firstWar);
       imageryRef.current = imagery;
       decorRef.current = buildDecor();
+      loadTerrain(() => invalidate());
       // the watercolour layer is soft by nature: a modest cached resolution is enough
       const R = mobile ? 1.3 : 2;
       resRef.current = R;
@@ -1040,14 +1048,14 @@ export default function MapCanvas(props: Props) {
         else line.append("no lord");
         const first = ranked.find((r) => r.faction === c.owner) ?? ranked[0];
         const second = ranked.find((r) => r !== first);
-        const num = (n: number) => {
+        const num = (f: FactionId, n: number) => {
           const b = document.createElement("b");
           b.className = "font-semibold text-parchment";
-          b.textContent = fmt(n);
+          b.textContent = shownForce(f, n);
           return b;
         };
-        line.append(" · ", num(first.force));
-        if (second) line.append(" vs ", num(second.force), " ", banner(second.faction));
+        line.append(" · ", num(first.faction, first.force));
+        if (second) line.append(" vs ", num(second.faction, second.force), " ", banner(second.faction));
         else line.append(" soldiers");
       }
       tip.append(line);
@@ -1282,6 +1290,12 @@ export default function MapCanvas(props: Props) {
           {events.map((e) => (
             <EventMark key={e.id} event={e} at={eventSpot(e, battles)} />
           ))}
+          {(props.bounties ?? []).map((b) => (
+            <BountyMark key={b.cell} bounty={b} />
+          ))}
+          {(props.horns ?? []).map((h) => (
+            <HornMark key={`${h.faction}-${h.blownAt}`} horn={h} />
+          ))}
         </div>
       )}
       <canvas
@@ -1330,15 +1344,65 @@ function eventSpot(e: GameEvent, battles: Battle[]): [number, number] {
  * An event's mark, on its zone: a small wax seal (a skull for the Plague, ×3 for the Tithe).
  * Its name and countdown on hover. Constant size on screen.
  */
+/** A King's bounty: a crowned seal in his Banner's colour on his cell, the prize on hover. */
+function BountyMark({ bounty: b }: { bounty: Bounty }) {
+  const f = FACTION_BY_ID[b.faction];
+  const name = `Bounty on the King of ${f.name}`;
+  return (
+    <span className="event-mark pointer-events-auto" tabIndex={0} style={{ left: ((b.cell % GRID_W) + 0.5) * CELL, top: (Math.floor(b.cell / GRID_W) + 0.5) * CELL }} aria-label={name}>
+      <span className="event-seal" style={{ background: f.color, color: "#f3e6c6" }}>♛</span>
+      <span className="map-tip" aria-hidden>
+        <span className="block font-display text-[11px] font-semibold uppercase tracking-[0.1em]">{name}</span>
+        <span className="block whitespace-nowrap font-book text-[14px]">Take it this hour: +{KING_BOUNTY_RENOWN} Renown</span>
+      </span>
+    </span>
+  );
+}
+
+/** A war horn: a horn seal in its Banner's colour, beside the cell's centre; who answered on hover. */
+function HornMark({ horn: h }: { horn: WarHorn }) {
+  const now = useNow(30_000);
+  const state = hornState(h, now, HORN_RALLY_MINUTES);
+  if (state === "spent") return null;
+  const f = FACTION_BY_ID[h.faction];
+  const name = `War horn of ${f.name}`;
+  const line =
+    state === "calling"
+      ? `${h.rallied}/${h.needed} answered · ${countdown(h.blownAt + HORN_RALLY_MINUTES * 60_000 - now)} left`
+      : h.from! > now
+        ? `Answered · ×${HORN_MULTIPLIER} from the next hour`
+        : `×${HORN_MULTIPLIER} for ${f.name} · ${countdown(h.until! - now)} left`;
+  return (
+    <span
+      className="event-mark pointer-events-auto"
+      tabIndex={0}
+      style={{ left: ((h.cell % GRID_W) + 0.85) * CELL, top: (Math.floor(h.cell / GRID_W) + 0.15) * CELL }}
+      aria-label={`${name}: ${line}`}
+    >
+      <span className="event-seal" style={{ background: f.color, opacity: state === "calling" ? 1 : 0.85 }}>
+        <svg viewBox="0 0 24 24" width="15" height="15" aria-hidden>
+          {/* a curved war horn: the mouthpiece on the left, the bell on the right */}
+          <path d="M3 15c3-1 6-2 9-5 2-2 4-4 7-5l2 7c-3 0-5 1-8 3-3 2-6 3-9 3z" fill="#f3e6c6" />
+          <path d="M6 14.5l1 3M10 12.5l1.2 3" stroke="#2a1f14" strokeWidth="1" />
+        </svg>
+      </span>
+      <span className="map-tip" aria-hidden>
+        <span className="block font-display text-[11px] font-semibold uppercase tracking-[0.1em]">{name}</span>
+        <span className="block whitespace-nowrap font-book text-[14px]">{line}</span>
+      </span>
+    </span>
+  );
+}
+
 function EventMark({ event: e, at }: { event: GameEvent; at: [number, number] }) {
   const now = useNow(30_000);
   if (e.endsAt <= now) return null;
   const live = e.startsAt <= now;
   const tithe = e.type === "tithe";
-  const name = tithe ? "The Tithe · ×3" : e.type === "plague" ? "The Plague" : "The Rush";
+  const name = tithe ? "The Tithe · ×3" : e.type === "plague" ? "The Plague" : e.type === "blitz" ? "The Weekend Blitz" : "The Rush";
   return (
     <span className="event-mark pointer-events-auto" tabIndex={0} style={{ left: at[0], top: at[1] }} aria-label={name}>
-      <span className={`event-seal ${tithe ? "event-seal-gold" : ""}`}>{tithe ? "×3" : e.type === "plague" ? "☠" : "R"}</span>
+      <span className={`event-seal ${tithe ? "event-seal-gold" : ""}`}>{tithe ? "×3" : e.type === "plague" ? "☠" : e.type === "blitz" ? "B" : "R"}</span>
       <span className="map-tip" aria-hidden>
         <span className={`block font-display text-[11px] font-semibold uppercase tracking-[0.1em] ${tithe ? "" : "text-blood"}`}>{name}</span>
         <span className="block whitespace-nowrap font-book text-[14px]" suppressHydrationWarning>

@@ -3,7 +3,7 @@ import type { Drawable } from "roughjs/bin/core";
 import { CONTESTED_GAP_PCT, COOLDOWN_MINUTES, GARRISON_MEDIUM, GARRISON_STRONG, GRID_H, GRID_W } from "@config/game";
 import { FACTIONS, FACTION_BY_ID, type FactionId, type Hatch } from "@/lib/factions";
 import { STATIC_CELLS, cellId, isPlayable } from "./layout";
-import { WATCHTOWER_CELLS } from "./mask";
+import { TERRAIN_CELLS, TERRAIN_KINDS, WATCHTOWER_CELLS, type TerrainKind } from "./mask";
 import { inZone, rankedForces, type CellState, type GameEvent } from "./state";
 import { computeZones, type Pt } from "./zones";
 
@@ -109,6 +109,7 @@ export function buildDecor(): Decor {
  * map's corners, so the cartouche and the compass rose move onto the frame itself (DOM).
  */
 export function drawDecor(ctx: Ctx, decor: Decor, fonts: Fonts, seasonTitle: string, seasonSub: string, corners = true) {
+  drawTerrain(ctx);
   const rc = rough.canvas(ctx.canvas);
   for (const d of decor.rough) rc.draw(d);
   if (corners) for (const d of decor.cartouche) rc.draw(d);
@@ -118,6 +119,39 @@ export function drawDecor(ctx: Ctx, decor: Decor, fonts: Fonts, seasonTitle: str
     drawCartouche(ctx, fonts, seasonTitle, seasonSub);
     drawCompass(ctx, fonts);
   }
+}
+
+// Terrain marks: the engraved images, loaded once; the map repaints when they arrive.
+const terrainImgs: Partial<Record<TerrainKind, HTMLImageElement>> = {};
+let terrainLoading = false;
+export function loadTerrain(onReady: () => void) {
+  if (terrainLoading || typeof Image === "undefined") return;
+  terrainLoading = true;
+  for (const k of TERRAIN_KINDS) {
+    const img = new Image();
+    img.src = `/map/terrain/${k}.webp`;
+    // decoded before the first draw: an undecoded image would draw nothing
+    img
+      .decode()
+      .then(() => {
+        terrainImgs[k] = img;
+        onReady();
+      })
+      .catch(() => {});
+  }
+}
+
+/** Each mark a little larger than its cell, standing on the cell's bottom edge, like the watchtowers. */
+function drawTerrain(ctx: Ctx) {
+  ctx.save();
+  for (const k of TERRAIN_KINDS) {
+    const img = terrainImgs[k];
+    if (!img) continue;
+    const h = CELL * 1.2;
+    const w = (img.naturalWidth / img.naturalHeight) * h;
+    for (const [tx, ty] of TERRAIN_CELLS[k]) ctx.drawImage(img, cx(tx) + (CELL - w) / 2, cy(ty) + CELL - h + 2, w, h);
+  }
+  ctx.restore();
 }
 
 function drawTowerDetails(ctx: Ctx) {
@@ -958,7 +992,7 @@ export function drawOverlay(ctx: Ctx, o: OverlayInput, t: number, only?: Set<num
     ctx.strokeRect(x - 1, y - 1, w + 2, h + 2);
     ctx.restore();
     const remain = Math.max(0, (live ? e.endsAt : e.startsAt) - now);
-    const name = e.type === "tithe" ? "THE TITHE · ×3" : e.type === "plague" ? "THE PLAGUE" : "THE RUSH";
+    const name = e.type === "tithe" ? "THE TITHE · ×3" : e.type === "plague" ? "THE PLAGUE" : e.type === "blitz" ? "THE BLITZ" : "THE RUSH";
     if (o.eventSeals !== false) waxSeal(ctx, x + w / 2, y, px, e.type, name, `${live ? "ends in" : "comes in"} ${countdown(remain)}`, fonts);
   }
 
@@ -1062,7 +1096,7 @@ function waxSeal(ctx: Ctx, x: number, y: number, px: number, type: GameEvent["ty
   ctx.fillStyle = "rgba(255,240,210,0.88)";
   ctx.textAlign = "center";
   ctx.font = `700 ${17 * px}px ${fonts.cinzel}`;
-  ctx.fillText(type === "tithe" ? "×3" : type === "plague" ? "☠" : "R", cxs, cy0 + 1 * px);
+  ctx.fillText(type === "tithe" ? "×3" : type === "plague" ? "☠" : type === "blitz" ? "B" : "R", cxs, cy0 + 1 * px);
   ctx.restore();
 }
 

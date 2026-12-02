@@ -16,6 +16,7 @@ const REFUSALS: Record<string, string> = {
   ink_still_wet: "The ink is still wet: these soldiers cannot leave yet.",
   cell_cap: `At most ${MAX_FORCE_PER_CELL.toLocaleString("en-US")} force per player on one cell.`,
   no_banner: "Swear your oath to a Banner first.",
+  banner_sealed: "Your Banner is sealed this season: swear to an open one (it costs no change of Banner).",
   excluded_wallet: "This wallet cannot take part in the war.",
   no_active_season: "No season is running.",
   invalid_destination: "Choose another destination.",

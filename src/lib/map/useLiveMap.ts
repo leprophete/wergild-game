@@ -7,7 +7,7 @@ import type { MapPayload } from "./remote";
 export type LiveStatus = "loading" | "live" | "offline" | "no-season";
 
 /**
- * Loads GET /api/map, then listens to Supabase Realtime (cells, events, seasons, score_ticks).
+ * Loads GET /api/map, then listens to Supabase Realtime (cells, events, seasons, score_ticks, war_horns).
  * Every game action touches its cell row, so any change triggers a (debounced) reload:
  * the server stays the only source of truth.
  */
@@ -57,6 +57,7 @@ export function useLiveMap(enabled: boolean) {
       .on("postgres_changes", { event: "*", schema: "public", table: "events" }, reload)
       .on("postgres_changes", { event: "*", schema: "public", table: "seasons" }, reload)
       .on("postgres_changes", { event: "*", schema: "public", table: "score_ticks" }, reload)
+      .on("postgres_changes", { event: "*", schema: "public", table: "war_horns" }, reload)
       .subscribe();
     // safety net if a socket message is missed (tab asleep, network blip)
     const poll = setInterval(() => !document.hidden && load(), 60_000);

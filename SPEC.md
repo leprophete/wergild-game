@@ -245,6 +245,7 @@ Les événements sont programmés par l'admin et annoncés au moins \[6 h\] à l
 | Le Tribut | Une zone de 3 × 3 cases rapporte ×3 points pendant 24 h | 1 par jour |
 | La Peste | Une zone de 4 × 4 cases est remise à neutre ; les soldats qui y étaient retournent en réserve | 1 par saison |
 | La Ruée | Les cooldowns sont levés pendant 1 h | 1 par semaine |
+| Le Blitz du week-end | Une zone de \[6\] × \[6\] cases (`BLITZ_SIZE`), du vendredi 17:00 au dimanche 17:00 UTC (`BLITZ_HOURS` = 48) : la Renown gagnée sur ses cases (sans prime ni Forage) a son propre classement (`blitz_scores`, sur `/ranking`) ; à sa dernière heure, les \[3\] premiers (`BLITZ_PODIUM`, jamais un compte exclu) reçoivent un badge permanent (`blitz_badges`, affiché sur `/me`) et le Moine les nomme | 1 par semaine, commence un vendredi à 17:00 UTC et finit dans la saison |
 
 ### 10. Comptes exclus
 
@@ -253,6 +254,37 @@ Le pool de liquidité, la bonding curve pump.fun, le wallet du développeur, les
 ### 11. La Chronique du Moine
 
 À chaque heure pleine, `score_tick()` enregistre les faits réels de l'heure dans `monk_chronicle` (cases prises par Bannière, batailles gagnant/perdant, points, bannière outsider, meilleur joueur de l'heure, Kings et nouveaux Kings, Bannière en tête). `monkLine()` (`src/lib/game/monk.ts`) en tire une ligne d'anglais médiéval stylisé, déterministe : aucun chiffre n'est inventé, les adresses sont tronquées (7xQ…f2). Les 20 dernières lignes sont sur `/chronicle` (parchemin enluminé), les 3 dernières dans un encadré sous la carte. `postMonkLine()` peut poster chaque ligne sur X ; il est désactivé (`MONK_X_ENABLED = false`) jusqu'à la création du compte du moine, puis appelé par la tâche des 10 minutes avec `MONK_X_BEARER_TOKEN`.
+
+### 12. Terrain, pouvoirs et Bannières scellées
+
+Trois réglages par saison (`seasons.terrain`, `seasons.powers`, `seasons.open_factions`), choisis dans `/admin` à la création de la saison. Désactivés, le jeu est celui des règles 1 à 11. Ils sont calculés deux fois, à l'identique : `banner_strength`, `cell_points_for`, `season_leader` et `score_tick()` en Postgres ; `cellStrength`, `cellPointsFor`, `seasonLeader` et `scoreHour()` en TypeScript (`tests/powers.test.ts` et `supabase/tests/powers_rules.sql` jouent la même heure).
+
+**Terrain** (`seasons.terrain`). 19 cases marquées d'une icône (`TERRAIN_CELLS`, `src/lib/map/mask.ts`, recopiées dans `cells.terrain`) :
+
+| Terrain | Cases | Effet |
+| --- | --- | --- |
+| Mine | 5 | rapporte ×\[2\] points (`MINE_MULTIPLIER`) |
+| Forteresse | 6 | la force de la Bannière qui la tient compte ×\[1,5\] (`FORTRESS_DEFENSE`), après la règle 2 |
+| Marais | 5 | les soldats qui y sont déployés restent bloqués ×\[2\] plus longtemps (`MARSH_COOLDOWN_FACTOR`), sauf pendant la Ruée |
+| Ruines | 3 | la Bannière qui tient les trois double les points de ses tours de guet (`RUINS_TOWER_MULTIPLIER`) |
+
+**Forteresses nommées** (avec `seasons.terrain`). Chaque tick ajoute, par joueur, la Renown gagnée sur chaque forteresse (`fortress_renown`, serveur seulement). Au glas, pour chaque forteresse, le joueur qui y a gagné le plus de Renown (plus petit wallet en cas d'égalité, jamais un compte exclu : `fortress_namers()`) peut proposer son nom depuis `/me` (`POST /api/fortress-name`, `propose_fortress_name()`), jusqu'à ce qu'il soit approuvé : 3 à 24 caractères, lettres, espaces, apostrophes et tirets, passés au filtre de mots (`src/lib/game/names.ts`, `tests/names.test.ts`). L'admin approuve ou refuse dans `/admin` (`admin_decide_fortress_name()`). Seuls les noms approuvés sont publics (`fortress_names`) ; une forteresse porte le dernier nom approuvé d'une saison antérieure, affiché dans le panneau de case. Les droits portent sur la dernière saison terminée.
+
+**Pouvoirs des Bannières** (`seasons.powers`). Un pouvoir par Bannière, écrit sur sa plaque dans `/join` :
+
+- **Goblins, « Gold Fever »** : leurs mines rapportent ×\[3\] au lieu de ×2 (`GOBLIN_MINE_MULTIPLIER`).
+- **Changelings, « The Veil »** : leurs pions restent visibles, mais leur force est arrondie à un chiffre significatif pour les autres (« ≈600 ») sur la carte, le panneau de case et les batailles ; leur variation horaire est masquée.
+- **Knaves, « The Raid »** : une case qu'ils prennent dans l'heure leur rapporte l'heure entière.
+- **Unburied, « Back from the Grave »** : les tokens frais diluent leur ancienneté deux fois moins (`UNBURIED_DILUTION`) : nouvelle ancienneté = ancienneté × (ancien + (nouveau − ancien) × 0,5) / nouveau.
+- **Wretches, « The Uprising »** : leur force compte ×\[1,25\] (`UPRISING_MULTIPLIER`) sur toute case où la Bannière en tête de la saison est présente. La Bannière en tête est celle qui a strictement le plus de points avant l'heure ; aucune en cas d'égalité.
+
+**Prime sur les Kings** (avec `seasons.powers`). À chaque tick, `score_tick()` affiche pour chaque King d'une Bannière ouverte la case (hors Capitale) où il a le plus de force déployée (plus petit id en cas d'égalité) ; la liste est enregistrée dans les faits du Moine (`bounties`). Pendant l'heure suivante, si cette case, tenue par la Bannière du King au début de l'heure, est tenue par une autre Bannière à l'heure pleine, ses membres présents se partagent \[50\] Renown (`KING_BOUNTY_RENOWN`) au prorata de leur force ; c'est de la Renown, pas des points de Bannière. Le Moine l'annonce (`bounty_claims`) et la carte marque les primes en cours d'un sceau ♛ (mode War) et d'une ligne dans le panneau de case.
+
+**Cor de guerre** (avec `seasons.powers`). Le King d'une Bannière (son plus gros détenteur, comme pour le Moine) sonne le cor sur une case qui n'est pas une Capitale (`POST /api/horn`, `blow_war_horn()`), au plus une fois toutes les \[6\] h par Bannière (`HORN_COOLDOWN_HOURS`). Le nombre de membres qui doivent répondre est fixé à ce moment : \[5\] (`HORN_RALLY_MIN`), ou \[20\] % des membres actifs (ceux qui ont des soldats sur la carte) s'ils sont moins nombreux, jamais moins de 2. Un membre répond en déployant ou en déplaçant des soldats sur la case dans les \[60\] min (`HORN_RALLY_MINUTES`), une fois par membre, le King non compté (`game_action` → `answer_war_horns()`, table `war_horn_rallies`). Le cor répondu double les points de la case (`HORN_MULTIPLIER`) pour sa Bannière, quand elle la tient, pendant les \[6\] heures pleines suivantes (`HORN_HOURS`, `war_horns.doubles_from` / `doubles_until`), Renown comprise. Le cor est public : un sceau sur la carte (mode War) et une ligne dans le panneau de case ; le Moine annonce les cors répondus (`horns`).
+
+Les multiplicateurs de force s'appliquent dans l'ordre règle 2, forteresse, soulèvement, chacun arrondi à l'entier inférieur. La vue `cell_strength` les applique, donc la carte en direct et le score lisent la même force.
+
+**Bannières scellées** (`seasons.open_factions`, null = les cinq). Au lancement, trois Bannières sont ouvertes (`LAUNCH_BANNERS` : Wretches, Goblins, Knaves). La 4ᵉ (Unburied) ouvre à \[150\] joueurs inscrits, la 5ᵉ (Changelings) à \[300\] (`BANNER_UNLOCKS`), seulement entre deux saisons : `/admin` compte les joueurs inscrits (Bannière choisie, solde > 0, non exclus) à la création de la saison. Une Bannière scellée ne peut ni recevoir de membres ni jouer (`banner_sealed`) ; ses anciens membres la quittent sans consommer leur changement. Le bonus d'outsider se calcule entre Bannières ouvertes.
 
 ## Pages et écrans
 
@@ -294,7 +326,7 @@ Le site compte 7 pages publiques et 1 page admin. La carte est le cœur du produ
 
 ### La Dîme (`/tithe`, « The Tithe »)
 
-Page « chapelle » : fond sombre de pierre (brun-noir, grain léger, vignette chaude), titres en IM Fell English SC (exception admise, chargée par la page seule), texte en EB Garamond 17 px au moins, aucune animation d'écriture. Lien « The Tithe » dans la navigation ; une ligne en pied de **chaque** page (layout racine) : « One tenth to the World Monuments Fund, the rest to the fire — visit the Chapel » ; dernier chapitre « The Tithe » (Rule 11) sur `/rules`.
+Page « chapelle » : fond sombre de pierre (brun-noir, grain léger, vignette chaude), titres en IM Fell English SC (exception admise, chargée par la page seule), texte en EB Garamond 17 px au moins, aucune animation d'écriture. Lien « The Tithe » dans la navigation ; une ligne en pied de **chaque** page (layout racine) : « One tenth to the World Monuments Fund, the rest to the fire — visit the Chapel » ; chapitre « The Tithe » (Rule 11) sur `/rules`, suivi seulement de la règle 12 (terrain, pouvoirs, Bannières scellées).
 
 - **Le mécanisme** : les frais créateur arrivent sur deux wallets publics. Le **Tithe wallet** (10 %) est donné chaque dimanche au World Monuments Fund via Donate.gg ; le **Fire wallet** (90 %) rachète chaque dimanche du $WERGILD et le brûle. Chaque don et chaque brûlage est une transaction vérifiable (lien Solscan). Les deux adresses s'affichent avec un bouton de copie et un lien Solscan, ou « Address revealed at launch » tant qu'elles sont vides.
 - **Les images** : le cierge et le feu sont des enluminures (bougie sur chandelier doré aux roses, feu de bûches sur pierres dans un cadre de feuillages), détourées dans `public/chapel/` : `candle.webp` (allumé), `candle_unlit.webp` (le même, gris, sans flamme), `fire.webp` (le feu, toujours montré en entier).
@@ -349,8 +381,8 @@ La base compte 10 tables. La force par case et par faction n'est pas stockée : 
 | --- | --- | --- |
 | `players` | wallet (clé), faction\_id, balance, age\_days, force, reserve, faction\_switches, is\_excluded, created\_at | Une ligne par wallet connecté |
 | `factions` | id, name, color, base\_x, base\_y | 5 lignes fixes |
-| `seasons` | id, number, starts\_at, ends\_at, status, winner\_faction\_id | Une seule saison active à la fois |
-| `cells` | id, season\_id, x, y, kind (normal, bonus, bridge, blocked), owner\_faction\_id, contested, forager\_wallet | 1 440 lignes par saison |
+| `seasons` | id, number, starts\_at, ends\_at, status, winner\_faction\_id, terrain, powers, open\_factions | Une seule saison active à la fois ; réglages de la règle 12 |
+| `cells` | id, season\_id, x, y, kind (normal, bonus, bridge, blocked), terrain (mine, fortress, marsh, ruins), owner\_faction\_id, contested, forager\_wallet | 1 440 lignes par saison |
 | `cell_holds` | cell\_id, season\_id, owner\_faction\_id, prev\_faction\_id, since | Chaque changement de propriétaire (score pondéré par le temps, Chronique) ; serveur seulement |
 | `monk_chronicle` | season\_id, hour, facts (jsonb), posted\_at | Les faits de chaque heure, pour la Chronique du Moine ; lecture publique |
 | `deployments` | wallet, cell\_id, season\_id, force, locked\_until | Clé unique (wallet, cell\_id) |
@@ -359,6 +391,12 @@ La base compte 10 tables. La force par case et par faction n'est pas stockée : 
 | `player_scores` | season\_id, wallet, renown, forage\_renown | Mis à jour à chaque tick |
 | `events` | id, season\_id, type, zone (x, y, w, h), announced\_at, starts\_at, ends\_at | Programmés depuis /admin |
 | `auth_nonces` | wallet, nonce, expires\_at | Nonce à usage unique, valable 5 min |
+| `blitz_scores` | event\_id, wallet, faction\_id, renown | Renown gagnée dans la zone d'un Blitz ; lecture publique |
+| `blitz_badges` | event\_id, wallet, rank (1–3), faction\_id, renown | Podium de chaque Blitz ; lecture publique |
+| `fortress_renown` | season\_id, cell\_id, wallet, renown | Renown gagnée sur chaque forteresse ; serveur seulement |
+| `fortress_names` | season\_id, x, y, wallet, name, status (proposed, approved, rejected), proposed\_at, decided\_at | Seuls les noms approuvés sont publics |
+| `war_horns` | season\_id, faction\_id, wallet, cell\_id, blown\_at, needed, rallied, answered\_at, doubles\_from, doubles\_until | Règle 12 ; lecture publique |
+| `war_horn_rallies` | horn\_id, wallet | Qui a répondu au cor ; serveur seulement |
 
 Vue `cell_strength` : pour chaque case, la force de chaque faction, c'est-à-dire `effective_force` de la somme de ses membres (règle 2). Le propriétaire de la case est recalculé dans la même transaction que chaque déploiement ou retrait.
 
@@ -373,6 +411,8 @@ Vue `cell_strength` : pour chaque case, la force de chaque faction, c'est-à-dir
 | GET | `/api/map` | État complet de la carte de la saison en cours |
 | POST | `/api/deploy` | `{ cellId, amount }` : place de la force depuis la réserve |
 | POST | `/api/withdraw` | `{ cellId, amount }` : renvoie de la force en réserve si le cooldown est fini |
+| POST | `/api/fortress-name` | `{ cellId, name }` : le joueur qui a le plus tenu une forteresse propose son nom (règle 12) |
+| POST | `/api/horn` | `{ cellId }` : le King sonne le cor de guerre (règle 12) |
 | POST | `/api/move` | `{ fromCellId, toCellId, amount }` : déplacement en une action |
 | GET | `/api/ranking` | Classements factions et joueurs |
 | GET | `/api/archive/[season]` | Page archivée |
@@ -383,7 +423,7 @@ Chaque action de jeu (`deploy`, `withdraw`, `move`) passe par une fonction Postg
 
 ### Fichier de config
 
-Tous les paramètres entre crochets des règles vivent dans `config/game.ts` : `TOKENS_PER_SOLDIER`, `VETERAN_MAX_DAYS`, `DIMINISHING_THRESHOLD`, `MAX_FORCE_PER_CELL`, `COOLDOWN_MINUTES`, `FACTION_CAP_PCT`, `SEASON_DAYS`, `BONUS_CELL_POINTS`, `OUTSIDER_MULTIPLIER`, `FACTION_CAP_MIN_FORCE`, `SERF_MAX_SOLDIERS`, `FORAGE_RENOWN`, `SEASON_ONE_STARTS_AT`, `GRID_W`, `GRID_H`, `TOKEN_MINT`, FACTION\_TELEGRAM\_LINKS, `EXCLUDED_WALLETS`, `CHRONICLE_PAGE_LINES`, `CHRONICLE_MAP_LINES`, `MONK_X_ENABLED`.
+Tous les paramètres entre crochets des règles vivent dans `config/game.ts` : `TOKENS_PER_SOLDIER`, `VETERAN_MAX_DAYS`, `DIMINISHING_THRESHOLD`, `MAX_FORCE_PER_CELL`, `COOLDOWN_MINUTES`, `FACTION_CAP_PCT`, `SEASON_DAYS`, `BONUS_CELL_POINTS`, `OUTSIDER_MULTIPLIER`, `FACTION_CAP_MIN_FORCE`, `SERF_MAX_SOLDIERS`, `FORAGE_RENOWN`, `SEASON_ONE_STARTS_AT`, `GRID_W`, `GRID_H`, `TOKEN_MINT`, FACTION\_TELEGRAM\_LINKS, `EXCLUDED_WALLETS`, `CHRONICLE_PAGE_LINES`, `CHRONICLE_MAP_LINES`, `MONK_X_ENABLED`, et pour la règle 12 `MINE_MULTIPLIER`, `GOBLIN_MINE_MULTIPLIER`, `FORTRESS_DEFENSE`, `MARSH_COOLDOWN_FACTOR`, `RUINS_TOWER_MULTIPLIER`, `UPRISING_MULTIPLIER`, `UNBURIED_DILUTION`, `LAUNCH_BANNERS`, `BANNER_UNLOCKS`, `KING_BOUNTY_RENOWN`, `HORN_COOLDOWN_HOURS`, `HORN_RALLY_MINUTES`, `HORN_RALLY_MIN`, `HORN_RALLY_PCT`, `HORN_HOURS`, `HORN_MULTIPLIER`, `BLITZ_SIZE`, `BLITZ_HOURS`, `BLITZ_PODIUM`.
 
 ## Anti-triche et sécurité
 

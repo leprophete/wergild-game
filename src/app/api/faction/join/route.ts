@@ -7,6 +7,7 @@ import { joinRequestSchema, parseJson } from "@/lib/validation";
 
 const RULE_ERRORS: Record<string, { status: number; message: string }> = {
   banner_closed: { status: 409, message: "This Banner holds too much of the realm. It is closed to newcomers for now." },
+  banner_sealed: { status: 409, message: "This Banner is sealed this season. It opens when enough have sworn." },
   no_switch_left: { status: 409, message: "You have already changed Banner this season." },
   excluded_wallet: { status: 403, message: "This wallet cannot take part in the war." },
   unknown_banner: { status: 400, message: "Unknown Banner." },

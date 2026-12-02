@@ -40,7 +40,9 @@ export default function JoinClient() {
 
   const signedIn = status === "signed-in" && me;
   const current = signedIn ? me.faction : null;
-  const canSwitch = !current || (me?.switchesLeft ?? 0) > 0;
+  // rule 12: leaving a sealed Banner is free
+  const sealedMine = !!signedIn && !!current && !!me.bannerSealed;
+  const canSwitch = !current || sealedMine || (me?.switchesLeft ?? 0) > 0;
 
   const swear = async (f: FactionId) => {
     setPending(f);
@@ -66,7 +68,7 @@ export default function JoinClient() {
   const onPick = (f: FactionId) => {
     if (!signedIn) return open();
     if (f === current) return router.push("/map");
-    if (current) setConfirm(f);
+    if (current && !sealedMine) setConfirm(f);
     else void swear(f);
   };
 
@@ -88,7 +90,12 @@ export default function JoinClient() {
             <p className="mt-1 text-center text-xs text-parchment/45">You can still choose a Banner now.</p>
           </div>
         )}
-        {signedIn && current && (
+        {sealedMine && (
+          <p className="mx-auto mt-4 max-w-md text-sm text-[#e7c98f]">
+            {FACTION_BY_ID[current].name} is sealed this season. Swear to an open Banner: it costs no change of Banner.
+          </p>
+        )}
+        {signedIn && current && !sealedMine && (
           <p className="mt-4 text-sm text-parchment/60">
             You march with <span className="text-gold">{FACTION_BY_ID[current].name}</span>.{" "}
             {me.switchesLeft > 0 ? "You may change Banner once this season." : "You have no change of Banner left this season."}
@@ -102,13 +109,15 @@ export default function JoinClient() {
         {FACTIONS.map((f, i) => {
           const b = banners[f.id];
           const closed = !!b?.closed && f.id !== current;
-          const mine = f.id === current;
+          const sealed = !!b?.sealed;
+          const mine = f.id === current && !sealed;
           const disabled = !!pending || (!!signedIn && !mine && (closed || !canSwitch));
           return (
             <Plate
               key={f.id}
               faction={f}
               first={i === 0}
+              power={b?.powers ? f.power : null}
               stats={
                 isLaunched() && b
                   ? { sworn: fmt(b.members), points: points ? fmt(points[f.id] ?? 0) : "—", share: `${b.sharePct}%` }
@@ -117,6 +126,10 @@ export default function JoinClient() {
               action={
                 mine ? (
                   <span className="plate-badge">Your Banner</span>
+                ) : sealed ? (
+                  <span className="plate-badge plate-badge-closed">
+                    Sealed{b?.opensAt ? ` — opens when ${fmt(b.opensAt)} have sworn` : " this season"}
+                  </span>
                 ) : closed ? (
                   <span className="plate-badge plate-badge-closed">Closed to newcomers</span>
                 ) : (
@@ -186,11 +199,13 @@ const PLATES: Record<FactionId, { w: number; h: number; box: [number, number, nu
 function Plate({
   faction: f,
   first,
+  power,
   stats,
   action,
 }: {
   faction: Faction;
   first: boolean;
+  power: { name: string; text: string } | null;
   stats: { sworn: string; points: string; share: string };
   action: React.ReactNode;
 }) {
@@ -220,6 +235,13 @@ function Plate({
           {f.name}
         </h2>
         <p className="plate-motto">“{f.motto}”</p>
+        {power && (
+          <p className="mt-2 text-[15px] leading-snug text-[#2a1c11]">
+            <span className="font-display text-[12px] font-semibold uppercase tracking-[0.14em] text-[#8f2418]">{power.name}</span>
+            {" · "}
+            <span className="italic">{power.text}</span>
+          </p>
+        )}
         <dl className="plate-stats">
           <div>
             <dt>Homeland</dt>

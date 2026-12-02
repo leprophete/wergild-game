@@ -38,7 +38,7 @@ export function placeOf(x: number, y: number) {
 }
 const placeOfCell = (cell: number) => placeOf((cell % GRID_W) + 0.5, Math.floor(cell / GRID_W) + 0.5);
 
-const EVENT_NAME: Record<GameEvent["type"], string> = { tithe: "The Tithe", plague: "The Plague", rush: "The Rush" };
+const EVENT_NAME: Record<GameEvent["type"], string> = { tithe: "The Tithe", plague: "The Plague", rush: "The Rush", blitz: "The Weekend Blitz" };
 
 /**
  * The last 8 things that happened on the map, newest first: cells taken (seen live by this

@@ -7,6 +7,7 @@ import { Divider, Lore } from "@/components/Ornaments";
 import { Mark } from "@/components/Engravings";
 import { WaxSeal } from "@/components/Seal";
 import { FACTIONS } from "@/lib/factions";
+import { TERRAIN_CELLS, TERRAIN_KINDS } from "@/lib/map/mask";
 import { seasonOneStart } from "@/lib/season";
 
 export const metadata: Metadata = {
@@ -50,7 +51,7 @@ export default function RulesPage() {
         </Lore>
 
         <nav aria-label="Rules" className="mt-6 flex flex-wrap justify-center gap-2 text-xs">
-          {["Soldiers", "Seniority", "Banners", "Deployment & Forage", "Battles", "Selling", "Score", "Seasons", "Events", "Excluded", "The Tithe"].map(
+          {["Soldiers", "Seniority", "Banners", "Deployment & Forage", "Battles", "Selling", "Score", "Seasons", "Events", "Excluded", "The Tithe", "Terrain & Powers"].map(
             (t, i) => (
               <a key={t} href={`#rule-${i + 1}`} className="rounded-full border border-gold/25 px-2.5 py-1 text-parchment/70 hover:border-gold/60 hover:text-parchment">
                 {i + 1}. {t}
@@ -242,6 +243,10 @@ export default function RulesPage() {
               <li>
                 <b>The Rush</b>: no wet ink for {G.RUSH_HOURS} hour. Once a week.
               </li>
+              <li>
+                <b>The Weekend Blitz</b>: a {G.BLITZ_SIZE} × {G.BLITZ_SIZE} zone, from Friday 17:00 to Sunday 17:00 UTC.
+                The Renown won inside it is ranked apart; the {G.BLITZ_PODIUM} most renowned are badged for ever.
+              </li>
             </ul>
           </Rule>
 
@@ -310,6 +315,66 @@ export default function RulesPage() {
               <Link href="/tithe" className="text-gold underline decoration-gold/40 underline-offset-4 hover:text-parchment">
                 Visit the Chapel →
               </Link>
+            </p>
+          </Rule>
+
+          <Rule no={12} title="TERRAIN, POWERS & SEALED BANNERS" art={<img src="/map/terrain/fortress.webp" alt="" className="h-full w-auto" />}>
+            <p>
+              Some seasons are fought with <b>terrain</b>, some with <b>Banner powers</b>; the heralds say so when the season
+              is set. Without them, Rules 1 to 10 are the whole war.
+            </p>
+            <ul className="space-y-1.5">
+              {TERRAIN_KINDS.map((k) => (
+                <li key={k} className="flex items-start gap-2">
+                  <img src={`/map/terrain/${k}.webp`} alt="" className="mt-0.5 h-6 w-auto shrink-0" />
+                  <span>
+                    {
+                      {
+                        mine: <><b>Mine</b> ({TERRAIN_CELLS.mine.length} on the map): worth ×{G.MINE_MULTIPLIER} points.</>,
+                        fortress: <><b>Fortress</b> ({TERRAIN_CELLS.fortress.length}): the Banner holding it counts ×{G.FORTRESS_DEFENSE} there, after the diminishing rule.</>,
+                        marsh: <><b>Marsh</b> ({TERRAIN_CELLS.marsh.length}): soldiers sent there stay ×{G.MARSH_COOLDOWN_FACTOR} longer in wet ink (not during the Rush).</>,
+                        ruins: <><b>Ruins</b> ({TERRAIN_CELLS.ruins.length}): the Banner holding all three doubles the points of its watchtowers.</>,
+                      }[k]
+                    }
+                  </span>
+                </li>
+              ))}
+            </ul>
+            <p>
+              <b>Named fortresses.</b> At the knell, whoever won the most Renown on a fortress (time held, shared by force)
+              may carve its name, up to 24 letters. Once the heralds approve it, the fortress bears it in the seasons to come.
+            </p>
+            <p>With powers, each Banner fights its own way:</p>
+            <ul className="space-y-1.5">
+              {FACTIONS.map((f) => (
+                <li key={f.id}>
+                  <b>{f.name}, {f.power.name}</b>: {f.power.text}
+                </li>
+              ))}
+            </ul>
+            <p>
+              <b>The Kings&apos; bounty.</b> With powers, each full hour a price is set on every King: the cell where he has
+              the most soldiers (never a Capital), marked ♛ on the war map. Take it from his Banner within the hour and hold
+              it at the full hour, and the takers on it share <b>{G.KING_BOUNTY_RENOWN} Renown</b> by force. The Monk sings it.
+            </p>
+            <p>
+              <b>The war horn.</b> With powers, a King may sound his Banner&apos;s horn over any field but a Capital, once
+              every {G.HORN_COOLDOWN_HOURS} hours. If {G.HORN_RALLY_MIN} of his Banner (or a fifth of those fighting, if
+              fewer; never under 2) send soldiers onto it within {G.HORN_RALLY_MINUTES} minutes, the field scores
+              <b> ×{G.HORN_MULTIPLIER}</b> for that Banner for the next {G.HORN_HOURS} scored hours, whenever it holds it.
+              The horn shows on the war map, and the enemy hears it too.
+            </p>
+            <p>
+              <b>Sealed Banners.</b> The war opens with {G.LAUNCH_BANNERS.length} Banners. The others break their seal between
+              two seasons, once enough have sworn:{" "}
+              {G.BANNER_UNLOCKS.map((u, i) => (
+                <span key={u.faction}>
+                  {i ? "; " : ""}
+                  {FACTIONS.find((f) => f.id === u.faction)!.name} at {n(u.sworn)} sworn
+                </span>
+              ))}
+              . A sealed Banner takes no oath and does not fight; its old sworn may leave it without spending their change of Banner.
+              The outsider&apos;s bonus is reckoned among open Banners only.
             </p>
           </Rule>
         </div>

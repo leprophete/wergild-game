@@ -99,7 +99,39 @@ export async function GET() {
     }
   }
 
+  // the Weekend Blitz under way, or the last one of the season: its own ranking (top 10)
+  let blitz: RankingResponse["blitz"] = null;
+  const { data: ev } = await sb
+    .from("events")
+    .select("id, zone_x, zone_y, zone_w, zone_h, starts_at, ends_at")
+    .eq("season_id", season.id)
+    .eq("type", "blitz")
+    .lte("starts_at", new Date().toISOString())
+    .order("starts_at", { ascending: false })
+    .limit(1)
+    .maybeSingle();
+  if (ev) {
+    const { data: rows } = await sb
+      .from("blitz_scores")
+      .select("wallet, faction_id, renown, players!inner(is_excluded)")
+      .eq("event_id", ev.id)
+      .eq("players.is_excluded", false)
+      .gt("renown", 0)
+      .order("renown", { ascending: false })
+      .order("wallet")
+      .limit(10);
+    blitz = {
+      startsAt: Date.parse(ev.starts_at),
+      endsAt: Date.parse(ev.ends_at),
+      zone: { x: ev.zone_x, y: ev.zone_y, w: ev.zone_w, h: ev.zone_h },
+      players: (rows ?? [])
+        .filter((r) => !EXCLUDED_WALLETS.includes(r.wallet))
+        .map((r, i) => ({ rank: i + 1, wallet: r.wallet, faction: (r.faction_id ?? null) as FactionId | null, renown: Number(r.renown) })),
+    };
+  }
+
   const body: RankingResponse = {
+    blitz,
     season: { number: season.number, name: season.name },
     // points are time-weighted (2 decimals): shown rounded
     factions: FACTION_IDS.map((id) => {

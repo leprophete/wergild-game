@@ -15,7 +15,7 @@ const fmt = (n: number) => n.toLocaleString("en-US");
  * Banner's parts (tabard, shield, flag) are a light grey in the image; "-mask" marks them, and
  * the page fills them with the Banner's colour (--banner), multiplied so the shading stays.
  */
-const IMAGE: Record<RankId, string> = {
+export const IMAGE: Record<RankId, string> = {
   serf: "/champions/1-serf.webp",
   levy: "/champions/2-levy.webp",
   "man-at-arms": "/champions/3-man-at-arms.webp",
@@ -25,7 +25,7 @@ const IMAGE: Record<RankId, string> = {
 };
 /** The gold glint runs over these ranks only. */
 const GLINT: RankId[] = ["knight", "lord", "king"];
-const maskOf = (src: string) => src.replace(/\.webp$/, "-mask.webp");
+export const maskOf = (src: string) => src.replace(/\.webp$/, "-mask.webp");
 
 /**
  * The Champion, at the top of My Army: the painted figure of the player's rank (by $WERGILD

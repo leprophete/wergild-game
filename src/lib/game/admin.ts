@@ -12,7 +12,7 @@ export interface AdminState {
   events: {
     id: number;
     seasonNumber: number;
-    type: "tithe" | "plague" | "rush";
+    type: "tithe" | "plague" | "rush" | "blitz";
     zone: { x: number; y: number; w: number; h: number } | null;
     announcedAt: number;
     startsAt: number;
@@ -21,4 +21,16 @@ export interface AdminState {
   }[];
   excluded: { wallet: string; faction: string | null }[];
   params: { label: string; value: string }[];
+}
+
+export interface FortressNameRow {
+  seasonId: number;
+  season: number;
+  cell: number;
+  wallet: string;
+  name: string;
+  status: "proposed" | "approved" | "rejected";
+  proposedAt: number;
+  /** what the word filter says today (null: nothing) */
+  flag: string | null;
 }

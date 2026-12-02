@@ -8,4 +8,11 @@ export interface RankingResponse {
   /** the signed-in player's line, even outside the top list */
   me: { rank: number; wallet: string; faction: FactionId | null; renown: number } | null;
   lastTick: number | null;
+  /** the Weekend Blitz under way, or the last one (this season): the Renown won in its zone */
+  blitz?: {
+    startsAt: number;
+    endsAt: number;
+    zone: { x: number; y: number; w: number; h: number };
+    players: { rank: number; wallet: string; faction: FactionId | null; renown: number }[];
+  } | null;
 }

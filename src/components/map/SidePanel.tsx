@@ -2,10 +2,22 @@
 
 import { useEffect, useState } from "react";
 import Link from "next/link";
-import { BUY_URL, COOLDOWN_MINUTES, DIMINISHING_THRESHOLD, MAX_FORCE_PER_CELL, VETERAN_MAX_DAYS } from "@config/game";
+import {
+  BUY_URL,
+  COOLDOWN_MINUTES,
+  DIMINISHING_THRESHOLD,
+  HORN_COOLDOWN_HOURS,
+  HORN_HOURS,
+  HORN_MULTIPLIER,
+  HORN_RALLY_MIN,
+  HORN_RALLY_MINUTES,
+  KING_BOUNTY_RENOWN,
+  MAX_FORCE_PER_CELL,
+  VETERAN_MAX_DAYS,
+} from "@config/game";
 import { useWalletModal } from "@/components/wallet/WalletModal";
 import { Divider, Lore } from "@/components/Ornaments";
-import { FACTION_BY_ID } from "@/lib/factions";
+import { FACTION_BY_ID, type FactionId } from "@/lib/factions";
 import { STATIC_CELLS, cellLabel } from "@/lib/map/layout";
 import {
   isContested,
@@ -17,9 +29,11 @@ import {
   type GameEvent,
   type PlayerState,
 } from "@/lib/map/state";
-import { inZone } from "@/lib/map/state";
+import { inZone, type WarHorn } from "@/lib/map/state";
 import { deployBlocker, maxDeployable } from "@/lib/map/demoActions";
 import { Champion } from "./Champion";
+import { shownForce } from "@/lib/map/veil";
+import { TERRAIN_TEXT, terrainAt } from "@/lib/map/mask";
 
 const fmt = (n: number) => n.toLocaleString("en-US");
 
@@ -36,7 +50,7 @@ function Row({ label, value, hint }: { label: string; value: React.ReactNode; hi
   );
 }
 
-export function MyArmy({ player, deployed }: { player: PlayerState; deployed: number }) {
+export function MyArmy({ player, deployed, onReport }: { player: PlayerState; deployed: number; onReport?: () => void }) {
   const f = FACTION_BY_ID[player.faction];
   const force = playerForce(player);
   const mult = veteranMultiplier(player.ageDays);
@@ -56,6 +70,13 @@ export function MyArmy({ player, deployed }: { player: PlayerState; deployed: nu
         </div>
       </div>
       {!player.excluded && <Champion player={player} />}
+      {!player.excluded && onReport && (
+        <div className="mt-1.5 text-center">
+          <button onClick={onReport} className="font-display text-[11px] font-semibold tracking-[0.18em] text-blood underline decoration-blood/40 underline-offset-4 hover:text-ink">
+            WAR REPORT · SHARE ON X
+          </button>
+        </div>
+      )}
       <div className="ledger-compact mt-3">
         <Row label="Total force" value={fmt(force)} hint={`${fmt(player.soldiers)} soldiers × ${mult.toFixed(2)}`} />
         <Row label="Reserve" value={fmt(force - deployed)} hint={`${fmt(deployed)} deployed`} />
@@ -80,6 +101,46 @@ function useMinuteTick() {
   }, []);
 }
 
+/** The King's war horn: sound it over this cell, or how long it still rests. */
+function HornCall({ horn, now }: { horn: { readyAt: number | null; onSound: () => Promise<string | null> | void }; now: number }) {
+  const [state, setState] = useState<"idle" | "pending" | "sounded">("idle");
+  const [error, setError] = useState<string | null>(null);
+  const rest = horn.readyAt ? Math.ceil((horn.readyAt - now) / 60_000) : 0;
+  const sound = async () => {
+    setState("pending");
+    setError(null);
+    const err = await horn.onSound();
+    setError(err ?? null);
+    setState(err ? "idle" : "sounded");
+  };
+  return (
+    <div className="mt-4 border-t border-ink/15 pt-3">
+      {state === "sounded" ? (
+        <p className="text-[14px] italic text-parchment/75">The horn has sounded. Your Banner has {HORN_RALLY_MINUTES} minutes to answer.</p>
+      ) : rest > 0 ? (
+        <p className="text-[14px] italic text-parchment/60">
+          Your war horn rests · ready in {rest >= 60 ? `${Math.floor(rest / 60)} h ${rest % 60} min` : `${rest} min`}.
+        </p>
+      ) : (
+        <>
+          <button
+            onClick={sound}
+            disabled={state === "pending"}
+            className="font-display text-[12px] font-semibold tracking-[0.16em] text-blood underline decoration-blood/40 underline-offset-4 hover:text-ink disabled:opacity-50"
+          >
+            {state === "pending" ? "THE HORN IS RAISED…" : "SOUND THE WAR HORN"}
+          </button>
+          <p className="mt-1 text-[13px] italic text-parchment/60">
+            As King: if {HORN_RALLY_MIN} of your Banner (or a fifth of its fighters) march here within the hour, this field
+            scores ×{HORN_MULTIPLIER} for you for {HORN_HOURS} hours. Once every {HORN_COOLDOWN_HOURS} hours.
+          </p>
+        </>
+      )}
+      {error && <p className="mt-1 text-[14px] text-blood">{error}</p>}
+    </div>
+  );
+}
+
 export function CellPanel({
   cells,
   cellId,
@@ -91,7 +152,22 @@ export function CellPanel({
   onMove,
   onClose,
   actionsLocked,
+  terrainOn = false,
+  bounty = null,
+  horns = [],
+  horn,
+  fortressName = null,
 }: {
+  /** rule 12: the name this fortress bears, carved in an earlier season */
+  fortressName?: string | null;
+  /** rule 12 (powers): war horns calling to this cell, or doubling it */
+  horns?: WarHorn[];
+  /** rule 12 (powers): I am my Banner's King — I may sound the war horn (readyAt: still resting) */
+  horn?: { readyAt: number | null; onSound: () => Promise<string | null> | void };
+  /** rule 12 (powers): a King's bounty is on this cell — his Banner */
+  bounty?: FactionId | null;
+  /** rule 12: the season plays with terrain (the terrain's effect is shown) */
+  terrainOn?: boolean;
   cells: CellState[];
   cellId: number;
   /** null = spectator: read-only, no actions */
@@ -149,6 +225,19 @@ export function CellPanel({
   if (sc.baseOf) tags.push(`Base camp of ${FACTION_BY_ID[sc.baseOf].name}`);
   if (sc.kind === "bonus") tags.push("Watchtower · 3 pts/h");
   if (sc.kind === "bridge") tags.push("Bridge");
+  if (bounty) tags.push(`King's bounty · +${KING_BOUNTY_RENOWN} Renown to whoever takes it from ${FACTION_BY_ID[bounty].name}`);
+  const terr = terrainAt(cellId);
+  if (terr) {
+    const title = terr === "fortress" && fortressName ? `${TERRAIN_TEXT[terr].name} “${fortressName}”` : TERRAIN_TEXT[terr].name;
+    tags.push(terrainOn ? `${title} · ${TERRAIN_TEXT[terr].effect}` : title);
+  }
+  for (const h of horns) {
+    const who = FACTION_BY_ID[h.faction].name;
+    const left = Math.max(1, Math.ceil((h.blownAt + HORN_RALLY_MINUTES * 60_000 - now) / 60_000));
+    const hm = (t: number) => new Date(t).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" });
+    if (h.until === null) tags.push(`War horn of ${who} · ${h.rallied}/${h.needed} answered · ${left} min left`);
+    else tags.push(`War horn of ${who} answered · ×${HORN_MULTIPLIER} for them from ${hm(h.from!)} to ${hm(h.until)}`);
+  }
   if (sc.kind === "blocked") tags.push("Sea or river · impassable");
   if (sc.region && !sc.baseOf) tags.push(FACTION_BY_ID[sc.region].homeland);
 
@@ -170,7 +259,7 @@ export function CellPanel({
         {cellEvents.map((e) => (
           <span key={e.id} className="not-italic text-gold">
             {" · "}
-            {e.type === "tithe" ? "The Tithe ×3" : e.type === "plague" ? "The Plague is coming" : "The Rush"}
+            {e.type === "tithe" ? "The Tithe ×3" : e.type === "plague" ? "The Plague is coming" : e.type === "blitz" ? "The Weekend Blitz" : "The Rush"}
           </span>
         ))}
       </p>
@@ -199,7 +288,7 @@ export function CellPanel({
                 return (
                   <li key={r.faction} className="ledger-row flex-wrap !gap-y-0.5">
                     <span className={`text-[16px] ${r.faction === c.owner ? "text-parchment" : "text-parchment/70"}`}>{f.name}</span>
-                    <span className="ledger-value">{fmt(r.force)}</span>
+                    <span className="ledger-value">{shownForce(r.faction, r.force)}</span>
                     {/* the share of the cell's force, a thin wash of the Banner's colour */}
                     <span className="block h-[3px] w-full bg-ink/10">
                       <span className="block h-full" style={{ width: `${(r.force / total) * 100}%`, background: f.color }} />
@@ -284,6 +373,7 @@ export function CellPanel({
                 )}
               </div>
             )}
+            {horn && !sc.baseOf && <HornCall horn={horn} now={now} />}
           </div>
           )}
         </>

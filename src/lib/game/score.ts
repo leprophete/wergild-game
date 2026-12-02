@@ -14,10 +14,18 @@
  *  5. the Banner(s) last in the season's points so far score ×OUTSIDER_MULTIPLIER (not when all are level);
  *  6. Renown: a cell's time-weighted points shared among its holder's members on it, by force;
  *  7. Forage: a forager still on its cell, held by its Banner at the full hour, earns FORAGE_RENOWN.
+ *
+ * Rule 12 (per season, `rules`): step 3 uses cellStrength (fortress, the Wretches' uprising
+ * against the leader); points use cellPointsFor (mines, the Goblins, the ruins' watchtowers);
+ * the Knaves' raid: a cell they take during the hour scores the whole hour for them; the Kings'
+ * bounties (posted by the last tick): a King's cell taken from his Banner during the hour and held
+ * at the full hour gives KING_BOUNTY_RENOWN, shared among the takers on it by force; an answered
+ * war horn doubles its cell for its Banner (HourCell.horns).
  */
-import { DIMINISHING_THRESHOLD, FORAGE_RENOWN, OUTSIDER_MULTIPLIER } from "@config/game";
+import { DIMINISHING_THRESHOLD, FORAGE_RENOWN, HORN_MULTIPLIER, KING_BOUNTY_RENOWN, OUTSIDER_MULTIPLIER } from "@config/game";
 import { FACTION_IDS, type FactionId } from "@/lib/factions";
-import { effectiveForce } from "./rules";
+import type { TerrainKind } from "@/lib/map/mask";
+import { PLAIN_RULES, cellPointsFor, cellStrength, seasonLeader, type SeasonRules } from "./rules";
 
 export interface HourCell {
   id: number;
@@ -33,6 +41,12 @@ export interface HourCell {
   ownerNow?: FactionId | null;
   /** the Serf who foraged it, if it still remembers one */
   forager?: string | null;
+  /** rule 12 */
+  terrain?: TerrainKind | null;
+  /** a watchtower (bonus cell) */
+  watchtower?: boolean;
+  /** rule 12 (powers): Banners whose answered war horn doubles this cell this hour */
+  horns?: FactionId[];
 }
 
 export interface HourPlayer {
@@ -55,11 +69,54 @@ export interface HourResult {
   forage: Record<string, number>;
   /** Banners that got the outsider bonus */
   outsider: FactionId[];
+  /** rule 12: the season's leader before this hour, the Banner holding every ruin, cells raided by the Knaves */
+  leader: FactionId | null;
+  ruinsHolder: FactionId | null;
+  raided: number[];
+  /** rule 12: the Kings' bounties claimed this hour */
+  bountyClaims: { cell: number; faction: FactionId; from: FactionId }[];
+  /** the Weekend Blitz: Renown won on its cells this hour, per wallet (2 decimals; no bounty, no Forage) */
+  blitz: Record<string, number>;
+}
+
+/** The Blitz's podium: its three most renowned (excluded wallets never), the wallet breaking a tie. */
+export function blitzPodium(scores: Record<string, number>, excluded: (w: string) => boolean = () => false) {
+  return Object.entries(scores)
+    .filter(([w, r]) => r > 0 && !excluded(w))
+    .sort((a, b) => b[1] - a[1] || (a[0] < b[0] ? -1 : 1))
+    .slice(0, 3)
+    .map(([wallet, renown], i) => ({ wallet, renown, rank: i + 1 }));
+}
+
+/** A King's bounty, posted for the next hour: his Banner and the cell where he has the most soldiers. */
+export interface Bounty {
+  cell: number;
+  faction: FactionId;
+}
+
+/** The cell a King's bounty is set on: his largest deployment, the lowest cell on a tie; never a Capital. */
+export function bountyCell(deployed: Record<number, number>, isCapital: (cell: number) => boolean = () => false): number | null {
+  let best: number | null = null;
+  for (const [k, force] of Object.entries(deployed)) {
+    const cell = Number(k);
+    if (force <= 0 || isCapital(cell)) continue;
+    if (best === null || force > deployed[best] || (force === deployed[best] && cell < best)) best = cell;
+  }
+  return best;
 }
 
 const r2 = (v: number) => Math.round(v * 100) / 100;
 
-export function scoreHour(cells: HourCell[], players: HourPlayer[], seasonSoFar: Partial<Record<FactionId, number>> = {}): HourResult {
+export function scoreHour(
+  cells: HourCell[],
+  players: HourPlayer[],
+  seasonSoFar: Partial<Record<FactionId, number>> = {},
+  rules: SeasonRules = PLAIN_RULES,
+  /** the Kings' bounties posted by the last tick; the cells of a running Weekend Blitz */
+  extra: { bounties?: Bounty[]; blitz?: number[] } = {},
+): HourResult {
+  const bounties = extra.bounties ?? [];
+  const leader = rules.powers ? seasonLeader(seasonSoFar) : null;
   // 1–2. what each deployment is worth this hour
   const eff: { cell: number; wallet: string; faction: FactionId; force: number }[] = [];
   for (const p of players) {
@@ -80,8 +137,12 @@ export function scoreHour(cells: HourCell[], players: HourPlayer[], seasonSoFar:
     }
     let best = 0;
     let tied: FactionId[] = [];
+    const holderNow = c.ownerNow ?? null;
+    const leaderHere = !!leader && (holderNow === leader || Math.floor(totals.get(`${c.id}:${leader}`) ?? 0) > 0);
     for (const f of FACTION_IDS) {
-      const s = effectiveForce(Math.floor(totals.get(`${c.id}:${f}`) ?? 0), DIMINISHING_THRESHOLD);
+      const total = Math.floor(totals.get(`${c.id}:${f}`) ?? 0);
+      if (total <= 0) continue;
+      const s = cellStrength(total, { faction: f, owner: holderNow, terrain: c.terrain ?? null, leader, leaderHere, rules }, DIMINISHING_THRESHOLD);
       if (s <= 0) continue;
       if (s > best) [best, tied] = [s, [f]];
       else if (s === best) tied.push(f);
@@ -103,27 +164,51 @@ export function scoreHour(cells: HourCell[], players: HourPlayer[], seasonSoFar:
       share.set(key, (share.get(key) ?? 0) + (end - m.minute) / 60);
     });
   }
+  // the Knaves' raid: a cell they took during the hour is theirs for the whole hour
+  const raided: number[] = [];
+  if (rules.powers)
+    for (const c of cells) {
+      if (c.capitalOf || owners[c.id] !== "knaves" || c.ownerAtStart === "knaves") continue;
+      for (const f of FACTION_IDS) share.delete(`${c.id}:${f}`);
+      share.set(`${c.id}:knaves`, 1);
+      raided.push(c.id);
+    }
+
+  // the ruins: one Banner holding every ruin at the full hour
+  const ruins = cells.filter((c) => c.terrain === "ruins");
+  const ruinsHolder =
+    rules.terrain && ruins.length > 0 && owners[ruins[0].id] && ruins.every((c) => owners[c.id] === owners[ruins[0].id]) ? owners[ruins[0].id] : null;
+  const worth = (c: HourCell, f: FactionId) =>
+    cellPointsFor(c.points, { faction: f, terrain: c.terrain ?? null, watchtower: !!c.watchtower, ruinsHolder, rules }) *
+    (rules.powers && c.horns?.includes(f) ? HORN_MULTIPLIER : 1);
 
   // 5. Banner points, the outsider bonus
   const prev = Object.fromEntries(FACTION_IDS.map((f) => [f, seasonSoFar[f] ?? 0])) as Record<FactionId, number>;
-  const low = Math.min(...FACTION_IDS.map((f) => prev[f]));
-  const high = Math.max(...FACTION_IDS.map((f) => prev[f]));
-  const outsider = low < high ? FACTION_IDS.filter((f) => prev[f] === low) : [];
+  // rule 12: only the open Banners compete for the outsider bonus
+  const playing = rules.open ? FACTION_IDS.filter((f) => rules.open!.includes(f)) : FACTION_IDS;
+  const low = Math.min(...playing.map((f) => prev[f]));
+  const high = Math.max(...playing.map((f) => prev[f]));
+  const outsider = low < high ? playing.filter((f) => prev[f] === low) : [];
   const points = Object.fromEntries(FACTION_IDS.map((f) => [f, 0])) as Record<FactionId, number>;
   for (const c of cells)
-    for (const f of FACTION_IDS) points[f] += c.points * (share.get(`${c.id}:${f}`) ?? 0);
+    for (const f of FACTION_IDS) points[f] += worth(c, f) * (share.get(`${c.id}:${f}`) ?? 0);
   for (const f of FACTION_IDS) points[f] = r2(points[f] * (outsider.includes(f) ? OUTSIDER_MULTIPLIER : 1));
 
-  // 6. Renown
+  // 6. Renown (and the part of it won on the Blitz's cells)
   const renown: Record<string, number> = {};
+  const blitz: Record<string, number> = {};
+  const blitzCells = new Set(extra.blitz ?? []);
   const byId = new Map(cells.map((c) => [c.id, c]));
   for (const e of eff) {
     const c = byId.get(e.cell);
     const frac = share.get(`${e.cell}:${e.faction}`) ?? 0;
     const tot = totals.get(`${e.cell}:${e.faction}`) ?? 0;
     if (!c || c.points <= 0 || frac <= 0 || tot <= 0 || e.force <= 0) continue;
-    renown[e.wallet] = (renown[e.wallet] ?? 0) + (c.points * frac * e.force) / tot;
+    const gain = (worth(c, e.faction) * frac * e.force) / tot;
+    renown[e.wallet] = (renown[e.wallet] ?? 0) + gain;
+    if (blitzCells.has(e.cell)) blitz[e.wallet] = (blitz[e.wallet] ?? 0) + gain;
   }
+  for (const w of Object.keys(blitz)) blitz[w] = r2(blitz[w]);
 
   // 7. Forage
   const forage: Record<string, number> = {};
@@ -133,7 +218,21 @@ export function scoreHour(cells: HourCell[], players: HourPlayer[], seasonSoFar:
     if (e && owners[c.id] === e.faction) forage[c.forager] = (forage[c.forager] ?? 0) + FORAGE_RENOWN;
   }
   for (const [w, v] of Object.entries(forage)) renown[w] = (renown[w] ?? 0) + v;
+
+  // the Kings' bounties
+  const bountyClaims: HourResult["bountyClaims"] = [];
+  if (rules.powers)
+    for (const b of [...bounties].sort((x, y) => x.faction.localeCompare(y.faction))) {
+      const c = byId.get(b.cell);
+      const taker = owners[b.cell];
+      if (!c || c.capitalOf || !taker || taker === b.faction || c.ownerAtStart !== b.faction) continue;
+      bountyClaims.push({ cell: b.cell, faction: taker, from: b.faction });
+      const tot = totals.get(`${b.cell}:${taker}`) ?? 0;
+      if (tot <= 0) continue;
+      for (const e of eff)
+        if (e.cell === b.cell && e.faction === taker && e.force > 0) renown[e.wallet] = (renown[e.wallet] ?? 0) + (KING_BOUNTY_RENOWN * e.force) / tot;
+    }
   for (const w of Object.keys(renown)) renown[w] = r2(renown[w]);
 
-  return { points, owners, renown, forage, outsider };
+  return { points, owners, renown, forage, outsider, leader, ruinsHolder, raided, bountyClaims, blitz };
 }

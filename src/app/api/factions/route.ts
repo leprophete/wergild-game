@@ -3,12 +3,14 @@ import { FACTION_CAP_MIN_FORCE, FACTION_CAP_PCT } from "@config/game";
 import { getAdminSupabase } from "@/lib/supabase/admin";
 import type { FactionId } from "@/lib/factions";
 import type { BannerStatus } from "@/lib/game/types";
+import { loadSeasonSetup, opensAt } from "@/lib/game/seasonRules";
 
 export const dynamic = "force-dynamic";
 
-/** GET /api/factions — public aggregates for /join: members, force, share, closed (35 % cap). */
+/** GET /api/factions — public aggregates for /join: members, force, share, closed (35 % cap), sealed (rule 12). */
 export async function GET() {
-  const { data, error } = await getAdminSupabase().rpc("banner_status");
+  const sb = getAdminSupabase();
+  const [{ data, error }, setup] = await Promise.all([sb.rpc("banner_status"), loadSeasonSetup(sb).catch(() => null)]);
   if (error) {
     console.error("banner_status failed", error);
     return NextResponse.json({ error: "server_error" }, { status: 500 });
@@ -23,6 +25,9 @@ export async function GET() {
       force: Number(r.force),
       sharePct: Number(r.share_pct),
       closed: capOn && Number(r.share_pct) > FACTION_CAP_PCT,
+      sealed: !!setup?.open && !setup.open.includes(r.faction_id as FactionId),
+      opensAt: opensAt(r.faction_id as FactionId),
+      powers: !!setup?.powers,
     }),
   );
   return NextResponse.json(banners, { headers: { "Cache-Control": "no-store" } });

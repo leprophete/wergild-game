@@ -12,7 +12,7 @@ const H = 900;
 const HEAD = 150;
 const FOOT = 46;
 
-function loadImage(src: string) {
+export function loadImage(src: string) {
   return new Promise<HTMLImageElement | null>((res) => {
     const img = new Image();
     img.onload = () => res(img);
@@ -122,6 +122,41 @@ export function CaptureDialog({
   scores: Record<FactionId, number>;
   onClose: () => void;
 }) {
+  const leader = FACTIONS.slice().sort((a, b) => scores[b.id] - scores[a.id])[0];
+  return (
+    <ShareImageDialog
+      title="CAPTURE THE MAP"
+      render={() => (api ? renderCapture(api, season, scores) : Promise.resolve(null))}
+      text={`Season ${roman(season.number)} of $WERGILD: ${leader.name} lead with ${scores[leader.id].toLocaleString("en-US")} points. Every token has a price in blood.`}
+      filename={`wergild-season-${season.number}.png`}
+      alt="The war map, ready to share"
+      busy="The scribe is copying the map…"
+      failed="The map could not be captured."
+      onClose={onClose}
+    />
+  );
+}
+
+/** A 16:9 image drawn in the page, shown with Download, Share (where the device can) and Post on X. */
+export function ShareImageDialog({
+  title,
+  render,
+  text,
+  filename,
+  alt,
+  busy,
+  failed: failText,
+  onClose,
+}: {
+  title: string;
+  render: () => Promise<HTMLCanvasElement | null>;
+  text: string;
+  filename: string;
+  alt: string;
+  busy: string;
+  failed: string;
+  onClose: () => void;
+}) {
   const [url, setUrl] = useState<string | null>(null);
   const [blob, setBlob] = useState<Blob | null>(null);
   const [failed, setFailed] = useState(false);
@@ -132,7 +167,7 @@ export function CaptureDialog({
     let objectUrl: string | null = null;
     closeRef.current?.focus();
     void (async () => {
-      const canvas = api ? await renderCapture(api, season, scores) : null;
+      const canvas = await render().catch(() => null);
       if (!alive) return;
       if (!canvas) return setFailed(true);
       canvas.toBlob((b) => {
@@ -152,9 +187,7 @@ export function CaptureDialog({
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
-  const leader = FACTIONS.slice().sort((a, b) => scores[b.id] - scores[a.id])[0];
-  const text = `Season ${roman(season.number)} of $WERGILD: ${leader.name} lead with ${scores[leader.id].toLocaleString("en-US")} points. Every token has a price in blood.`;
-  const file = blob ? new File([blob], `wergild-season-${season.number}.png`, { type: "image/png" }) : null;
+  const file = blob ? new File([blob], filename, { type: "image/png" }) : null;
   const canShareFile = !!file && typeof navigator !== "undefined" && !!navigator.canShare?.({ files: [file] });
   const xUrl = `https://x.com/intent/post?text=${encodeURIComponent(text)}&url=${encodeURIComponent(typeof location !== "undefined" ? location.origin : "")}`;
 
@@ -163,7 +196,7 @@ export function CaptureDialog({
       <div className="w-full max-w-3xl rounded-md border border-gold/50 bg-[#191613] p-4 shadow-2xl" onClick={(e) => e.stopPropagation()}>
         <div className="flex items-center justify-between">
           <h2 id="capture-title" className="font-display text-sm tracking-[0.2em] text-gold">
-            CAPTURE THE MAP
+            {title}
           </h2>
           <button ref={closeRef} onClick={onClose} className="text-parchment/60 hover:text-parchment" aria-label="Close">
             ✕
@@ -172,14 +205,14 @@ export function CaptureDialog({
         <div className="mt-3 grid aspect-video place-items-center overflow-hidden rounded-sm border border-gold/20 bg-charcoal">
           {url ? (
             // eslint-disable-next-line @next/next/no-img-element
-            <img src={url} alt="The war map, ready to share" className="h-full w-full object-contain" />
+            <img src={url} alt={alt} className="h-full w-full object-contain" />
           ) : (
-            <span className="font-book italic text-parchment/60">{failed ? "The map could not be captured." : "The scribe is copying the map…"}</span>
+            <span className="font-book italic text-parchment/60">{failed ? failText : busy}</span>
           )}
         </div>
         <div className="mt-3 flex flex-wrap items-center gap-2">
           {url && (
-            <a href={url} download={`wergild-season-${season.number}.png`} className="rounded-md bg-gold px-4 py-2 text-sm font-semibold text-charcoal hover:brightness-110">
+            <a href={url} download={filename} className="rounded-md bg-gold px-4 py-2 text-sm font-semibold text-charcoal hover:brightness-110">
               Download image
             </a>
           )}
