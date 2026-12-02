@@ -84,15 +84,10 @@ function flashTo(router: Router, href: string, ms: number) {
   }, ms);
 }
 
-/** The HEVC HDR file first (browsers that cannot play it skip it), then the H.264 one. Phones: the 1280 px versions. */
+/** One H.264 file per video. Phones: the 1280 px version. */
 function Sources({ name, mobile }: { name: "loop" | "dive"; mobile: boolean }) {
   const m = mobile ? "-mobile" : "";
-  return (
-    <>
-      <source src={`/hero/chapel-${name}-hdr${m}.mp4`} type='video/mp4; codecs="hvc1"' />
-      <source src={`/hero/chapel-${name}${m}.mp4`} type="video/mp4" />
-    </>
-  );
+  return <source src={`/hero/chapel-${name}${m}.mp4`} type="video/mp4" />;
 }
 
 function Flame() {
