@@ -90,6 +90,8 @@ export function SessionProvider({ children }: { children: React.ReactNode }) {
       return true;
     } catch (e) {
       const code = e instanceof Error ? e.message : String(e);
+      // the real cause stays in the browser console (never shown to the player, no wallet or key in it)
+      console.error("Sign-in failed:", e instanceof Error ? `${e.name}: ${e.message}` : code);
       setError(/reject|denied|cancel/i.test(code) ? "Signature declined." : (ERRORS[code] ?? "Sign-in failed. Try again."));
       return false;
     } finally {
