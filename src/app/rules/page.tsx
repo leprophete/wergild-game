@@ -308,8 +308,8 @@ export default function RulesPage() {
           >
             <p>
               For a thousand years, the monks copied what the world was about to forget. The Keeper still does. One tenth of
-              every creator fee is his tithe, given each Sunday to the World Monuments Fund; the rest is given to the fire,
-              and the Keeper buys back the war and burns it. Every gift and every burn is on-chain.
+              every creator fee is his tithe, kept aside, then handed to the town hall of Saint-Martin-de-Queyrières to save the ruined chapel of Sachas; the rest is given to the fire,
+              and the Keeper buys back the war and burns it. Every handover and every burn is announced, and the burns are on-chain.
             </p>
             <p>
               <Link href="/tithe" className="text-gold underline decoration-gold/40 underline-offset-4 hover:text-parchment">

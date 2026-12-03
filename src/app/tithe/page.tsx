@@ -13,7 +13,7 @@ import "@/components/chapel/chapel.css";
 
 export const metadata: Metadata = {
   title: "The Tithe — $WERGILD",
-  description: "One tenth of every fee to the World Monuments Fund, the rest to the fire. Every Sunday, on-chain.",
+  description: "One tenth of every fee is kept for the ruined chapel of Sachas, the rest goes to the fire.",
 };
 
 // the Chapel's titles (this page only)
@@ -35,8 +35,8 @@ export default function TithePage() {
           <div className="space-y-3 text-[19px] italic text-parchment/80">
             <p>For a thousand years, the monks copied what the world was about to forget. The Keeper still does.</p>
             <p>
-              One tenth of every fee is his tithe — given to the World Monuments Fund, to keep what is left of the old world
-              standing.
+              One tenth of every fee is his tithe — kept aside, then handed to the town hall of Saint-Martin-de-Queyrières, in the
+              French Alps, to save the ruined chapel of Sachas, whose roof is falling in.
             </p>
             <p>The rest is given to the fire. Every Sunday, the Keeper buys back the war and burns it.</p>
           </div>
@@ -48,26 +48,27 @@ export default function TithePage() {
             In plain words
           </h2>
           <p className="mt-2 text-[19px] font-semibold text-parchment">
-            10% of creator fees → World Monuments Fund. 90% → bought back and burned. Every Sunday. All on-chain.
+            10% of creator fees → kept for the chapel of Sachas. 90% → bought back and burned every Sunday.
           </p>
           <ul className="mt-3 list-disc space-y-1.5 pl-5 text-parchment/80 marker:text-gold/60">
             <li>Every trade of $WERGILD pays a small creator fee. Those fees are split between two public wallets.</li>
             <li>
-              <b className="text-parchment">The Tithe wallet</b> receives 10%. Every Sunday, it is donated to the World
-              Monuments Fund through Donate.gg.
+              <b className="text-parchment">The Tithe wallet</b> receives 10%. It is a wallet of its own, and the
+              money stays in it until it is handed to the town hall of Saint-Martin-de-Queyrières, for the chapel of Sachas.
+              Each handover is announced on this page, with its proof.
             </li>
             <li>
               <b className="text-parchment">The Fire wallet</b> receives 90%. Every Sunday, it buys back $WERGILD and burns
               it: those tokens are gone for good.
             </li>
-            <li>Every donation and every burn is a Solana transaction anyone can check, linked below.</li>
+            <li>The balance of each wallet, every handover and every burn can be checked on Solana, linked below.</li>
           </ul>
 
           <div className="mt-5">
             <CopyAddress
               label="The Tithe wallet"
               share="10%"
-              note="Donated every Sunday to the World Monuments Fund, via Donate.gg."
+              note="Kept for the chapel of Sachas, until it is handed to the town hall of Saint-Martin-de-Queyrières."
               address={CHAPEL.titheWallet}
             />
             <CopyAddress
@@ -86,13 +87,19 @@ export default function TithePage() {
               The Candles
             </h2>
             <p className="mt-1 text-center text-[18px] text-parchment/80">
-              <span className="font-semibold tabular-nums text-parchment">{fmtSol(given)} SOL</span> given to the World
-              Monuments Fund
+              {given === 0 ? (
+                "Nothing handed over yet: the tenth is kept in the Tithe wallet."
+              ) : (
+                <>
+                  <span className="font-semibold tabular-nums text-parchment">{fmtSol(given)} SOL</span> handed over for the
+                  chapel of Sachas
+                </>
+              )}
             </p>
             <div className="mt-6">
               <Candles tithes={TITHES} />
             </div>
-            <p className="mt-5 text-center text-[16px] italic text-parchment/50">One candle for each Sunday&apos;s gift.</p>
+            <p className="mt-5 text-center text-[16px] italic text-parchment/50">One candle for each handover to the town hall.</p>
           </section>
 
           <section aria-labelledby="brazier" className="chapel-altar flex flex-col rounded-sm px-5 py-6 sm:px-7">
