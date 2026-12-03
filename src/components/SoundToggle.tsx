@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect } from "react";
+import { useEffect, useRef } from "react";
 import { beginSound, nudgeSound, useMuted } from "@/lib/audio/music";
 
 /**
@@ -14,10 +14,12 @@ import { beginSound, nudgeSound, useMuted } from "@/lib/audio/music";
  */
 export default function SoundToggle() {
   const [muted, setMuted] = useMuted();
+  // the sound was saved as "on" but silent until a gesture: the click that starts it must not also switch it off
+  const startedNow = useRef(false);
 
   useEffect(() => {
     const onGesture = () => {
-      beginSound(); // once; later calls do nothing
+      startedNow.current = beginSound(); // once; later calls do nothing
       nudgeSound();
     };
     window.addEventListener("pointerdown", onGesture, true);
@@ -31,7 +33,13 @@ export default function SoundToggle() {
   return (
     <button
       type="button"
-      onClick={() => setMuted(!muted)}
+      onClick={() => {
+        if (startedNow.current && !muted) {
+          startedNow.current = false; // this very click woke the music, which is already on
+          return;
+        }
+        setMuted(!muted);
+      }}
       className="sound-toggle"
       aria-label={muted ? "Sound off: switch on" : "Sound on: switch off"}
       aria-pressed={muted}

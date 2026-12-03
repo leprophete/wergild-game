@@ -147,14 +147,18 @@ export function setMusicTrack(t: MusicTrack) {
   if (begun) playTrack(CROSSFADE);
 }
 
-/** Starts the music. Call it from a click or key press (the browser allows sound from there). Later calls do nothing. */
+/**
+ * Starts the music. Call it from a click or key press (the browser allows sound from there).
+ * Later calls do nothing. Returns true only for the call that really started it.
+ */
 export function beginSound() {
-  if (begun || typeof window === "undefined") return;
+  if (begun || typeof window === "undefined") return false;
   const a = ensureContext();
-  if (!a) return;
+  if (!a) return false;
   begun = true;
   void a.resume();
   startMusic();
+  return true;
 }
 
 /** Fades the music out while `reason` holds (e.g. the prologue film plays). */

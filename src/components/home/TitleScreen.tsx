@@ -90,28 +90,10 @@ function Sources({ name, mobile }: { name: "loop" | "dive"; mobile: boolean }) {
   return <source src={`/hero/chapel-${name}${m}.mp4`} type="video/mp4" />;
 }
 
-function Flame() {
-  return (
-    <svg viewBox="0 0 10 16" aria-hidden>
-      <defs>
-        <radialGradient id="title-flame" cx="50%" cy="72%" r="60%">
-          <stop offset="0" stopColor="#fff6d8" />
-          <stop offset="0.45" stopColor="#f6c25a" />
-          <stop offset="1" stopColor="#c2551b" />
-        </radialGradient>
-      </defs>
-      <path d="M5 0.5C6.2 3.6 9.4 6.2 9.4 10.2A4.4 4.4 0 0 1 0.6 10.2C0.6 7.6 2.2 6.4 3 4.6C3.4 6 4 6.8 4.8 7.2C4.6 4.8 4.4 2.6 5 0.5Z" fill="url(#title-flame)" />
-    </svg>
-  );
-}
-
-/** A menu entry's label: pale, and on hover or keyboard focus a gold copy fades in over it, with a flame on its left. */
+/** A menu entry's label: pale, and on hover or keyboard focus a gold copy fades in over it. */
 function Label({ children }: { children: string }) {
   return (
     <span className="relative inline-block">
-      <span aria-hidden className={s.flame}>
-        <Flame />
-      </span>
       <span className="text-parchment/75">{children}</span>
       <span aria-hidden className={s.itemGold}>
         {children}
