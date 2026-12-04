@@ -282,38 +282,6 @@ body {
 .grimoire-stage.is-fading {
   opacity: 0;
 }
-/* the halo behind the book: it breathes (opacity 0.5 ↔ 0.8, 6 s); hovered, the whole of it grows */
-.grimoire-glow {
-  position: absolute;
-  left: 50%;
-  top: 52%;
-  width: calc(var(--hero-bw, 190px) * 2.6);
-  aspect-ratio: 1;
-  translate: -50% -50%;
-  pointer-events: none;
-  transition: opacity 500ms ease, scale 500ms ease;
-  opacity: 1;
-}
-.grimoire-glow::before {
-  content: "";
-  position: absolute;
-  inset: 0;
-  border-radius: 50%;
-  background: radial-gradient(circle, rgba(240, 200, 110, 0.42) 0%, rgba(201, 162, 75, 0.18) 38%, transparent 68%);
-  opacity: 0.5;
-  animation: halo-breathe 6s ease-in-out infinite;
-}
-@keyframes halo-breathe {
-  0%, 100% { opacity: 0.5; }
-  50% { opacity: 0.8; }
-}
-.grimoire-stage:has(.grimoire:hover, .grimoire:focus-visible) .grimoire-glow {
-  scale: 1.12;
-}
-.grimoire-stage:has(.grimoire:hover, .grimoire:focus-visible) .grimoire-glow::before {
-  animation-play-state: paused;
-  opacity: 0.95;
-}
 @keyframes grimoire-float {
   0%, 100% { transform: translateY(-6px); }
   50% { transform: translateY(6px); }
@@ -338,69 +306,137 @@ body {
   }
 }
 
-/* The divine light on the hero's grimoire. Only transform and opacity move: the blur is set once
-   on each beam's inner layer (never animated), the beams' wrappers turn and fade over it.
-   Beams: from a point above the top of the screen, centred on the book, widening downwards,
-   each faintly tinted with a Banner's colour, washed almost to white. */
-.divine-rays {
+/* The light on the hero's grimoire: pictures on black (public/hero/), blended with "screen" so
+   the black vanishes. They fill the column's height, spill to the left, and fade to nothing
+   before the text. Only transform and opacity move. */
+.hero-col {
+  --hero-bw: min(44vw, 190px);
+}
+.hero-light {
   position: absolute;
-  left: 50%;
-  top: -75svh;
-  bottom: 8%;
-  width: 0;
+  /* from right under the menu (the column starts 1.5rem lower on phones) */
+  top: -1.5rem;
+  bottom: 0;
+  left: -1rem;
+  right: -1rem;
+  overflow: hidden;
   pointer-events: none;
+  /* phones: the text is below; the light fades out at the column's foot */
+  -webkit-mask-image: linear-gradient(to bottom, #000 82%, transparent);
+  mask-image: linear-gradient(to bottom, #000 82%, transparent);
+}
+/* the box of the column itself, the book at its centre */
+.hero-light-centre {
+  position: absolute;
+  inset: 0 1rem;
+}
+.hero-light-back {
   z-index: 0;
 }
-.divine-ray {
-  position: absolute;
-  top: 0;
-  left: 0;
-  height: 100%;
-  width: calc(var(--hero-bw, 190px) * 0.9);
-  margin-left: calc(var(--hero-bw, 190px) * -0.45);
-  transform-origin: 50% 0;
-  transform: rotate(var(--a));
-  opacity: 0.15;
-  mix-blend-mode: screen;
-  animation: divine-ray 12s ease-in-out infinite;
-  animation-delay: var(--d);
+.hero-col > .grimoire-stage {
+  z-index: 1;
 }
-.divine-ray > span {
-  position: absolute;
-  inset: 0;
-  clip-path: polygon(46% 0, 54% 0, 100% 100%, 0 100%);
-  background: linear-gradient(to bottom, transparent 0%, var(--c) 35%, var(--c) 78%, transparent 100%);
-  filter: blur(20px);
+.hero-light-front {
+  z-index: 2;
 }
-@keyframes divine-ray {
-  0%, 100% { transform: rotate(calc(var(--a) - 1.5deg)); opacity: 0.15; }
-  50% { transform: rotate(calc(var(--a) + 1.5deg)); opacity: 0.3; }
-}
-.divine-ray:nth-child(1) { --a: -13deg; --d: 0s; --c: rgb(232, 176, 149); } /* red */
-.divine-ray:nth-child(2) { --a: -6deg; --d: -2.4s; --c: rgb(192, 203, 164); } /* green */
-.divine-ray:nth-child(3) { --a: 0deg; --d: -4.8s; --c: rgb(239, 214, 152); } /* gold */
-.divine-ray:nth-child(4) { --a: 6deg; --d: -7.2s; --c: rgb(192, 194, 210); } /* blue */
-.divine-ray:nth-child(5) { --a: 13deg; --d: -9.6s; --c: rgb(211, 184, 200); } /* violet */
-/* phones: three beams */
-@media (max-width: 767px) {
-  .divine-ray:nth-child(1),
-  .divine-ray:nth-child(5) {
-    display: none;
-  }
-}
-/* the dust in the beams (a canvas drawn by Hero.tsx) */
-.divine-dust {
+.hero-light img,
+.hero-dust {
   position: absolute;
   left: 50%;
-  top: -35%;
-  width: calc(var(--hero-bw, 190px) * 2.2);
-  height: 130%;
   translate: -50% 0;
+  mix-blend-mode: screen;
+  max-width: none;
+}
+/* the opening in the clouds, just under the menu; it drifts slowly (±20 px, 40 s) */
+.hero-sky {
+  top: 0;
+  width: calc(var(--hero-bw) * 3.4);
+  height: auto;
+  opacity: 0.9;
+  animation: hero-sky 40s ease-in-out infinite;
+}
+@keyframes hero-sky {
+  0%, 100% { transform: translateX(-20px); }
+  50% { transform: translateX(20px); }
+}
+/* the pillar, from the top of the column to below the book, ≈1.6 × its width; it breathes */
+.hero-pillar {
+  top: 0;
+  width: calc(var(--hero-bw) * 1.6);
+  height: 94%;
+  object-fit: fill;
+  opacity: 1;
+  animation: hero-pillar 7s ease-in-out infinite;
+}
+@keyframes hero-pillar {
+  0%, 100% { opacity: 0.85; }
+  50% { opacity: 1; }
+}
+/* again in front of the book, faintly: the light falls on it (stronger when hovered) */
+.hero-pillar-front {
+  opacity: 0.12;
+  animation: none;
+  transition: opacity 500ms ease;
+}
+.hero-col:has(.grimoire:hover, .grimoire:focus-visible) .hero-pillar-front {
+  opacity: 0.22;
+}
+/* the mist at the foot: only the lower half of the picture, its upper edge masked away; it drifts
+   the other way from the sky (±30 px, 30 s) */
+.hero-mist {
+  bottom: 0;
+  width: calc(var(--hero-bw) * 3.4);
+  height: auto;
+  opacity: 0.8;
+  -webkit-mask-image: linear-gradient(to bottom, transparent 0%, transparent 45%, #000 70%);
+  mask-image: linear-gradient(to bottom, transparent 0%, transparent 45%, #000 70%);
+  animation: hero-mist 30s ease-in-out infinite;
+}
+@keyframes hero-mist {
+  0%, 100% { transform: translateX(30px); }
+  50% { transform: translateX(-30px); }
+}
+/* the dust in the pillar's core */
+.hero-dust {
+  top: 0;
+  width: calc(var(--hero-bw) * 0.9);
+  height: 94%;
+}
+/* the book's shadow on the ground: a soft black ellipse under it, still while the book floats */
+.hero-ground-shadow {
+  position: absolute;
+  left: 50%;
+  bottom: calc(var(--hero-bw) * -0.12);
+  width: calc(var(--hero-bw) * 1.5);
+  height: calc(var(--hero-bw) * 0.32);
+  translate: -50% 0;
+  border-radius: 50%;
+  background: radial-gradient(ellipse at center, #000 0%, rgba(0, 0, 0, 0.6) 45%, transparent 72%);
+  filter: blur(8px);
+  opacity: 0.5;
   pointer-events: none;
-  z-index: 0;
 }
 .grimoire-stage > .grimoire-float {
   z-index: 1;
+}
+@media (min-width: 768px) {
+  .hero-col {
+    --hero-bw: min(30vw, calc((100svh - 13rem) / 1.7), 350px);
+  }
+  /* desktop: the light spills to the left edge of the screen and fades out before the text */
+  .hero-light {
+    /* from right under the menu (the column starts 2rem lower) */
+    top: -2rem;
+    left: -40vw;
+    right: -1.5rem;
+    -webkit-mask-image: linear-gradient(to left, transparent 0, #000 9rem), linear-gradient(to bottom, #000 88%, transparent);
+    -webkit-mask-composite: source-in;
+    mask-image: linear-gradient(to left, transparent 0, #000 9rem), linear-gradient(to bottom, #000 88%, transparent);
+    mask-composite: intersect;
+  }
+  .hero-light-centre {
+    inset: 0 1.5rem 0 40vw;
+  }
 }
 /* the light falling on the cover: bright at the top, gone at the foot */
 .grimoire-sheen {
@@ -435,9 +471,9 @@ body {
   14%, 100% { transform: translateX(320%) skewX(-18deg); }
 }
 /* off screen or in a hidden tab: everything stops */
-.grimoire-stage.is-paused *,
-.grimoire-stage.is-paused *::before,
-.grimoire-stage.is-paused *::after {
+.hero-col.is-paused *,
+.hero-col.is-paused *::before,
+.hero-col.is-paused *::after {
   animation-play-state: paused !important;
 }
 
@@ -479,21 +515,16 @@ body {
   .grimoire-3d,
   .grimoire-cover,
   .grimoire-float,
-  .grimoire-glow {
+  .hero-pillar-front {
     transition: none;
   }
-  .grimoire-float,
-  .divine-ray,
-  .grimoire-glow::before,
-  .grimoire-title::after {
-    animation: none;
-  }
   /* the light stays, still */
-  .divine-ray {
-    opacity: 0.22;
-  }
-  .grimoire-glow::before {
-    opacity: 0.65;
+  .grimoire-float,
+  .grimoire-title::after,
+  .hero-sky,
+  .hero-pillar,
+  .hero-mist {
+    animation: none;
   }
 }
 

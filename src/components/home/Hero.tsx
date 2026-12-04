@@ -49,11 +49,11 @@ interface Mote {
 }
 
 /**
- * Dust in the beams: at most 20 tiny gold motes (10 on phones), rising and drifting slowly, kept
- * inside the cone of light (narrow at the top, wide at the foot). 30 frames a second at most;
- * nothing drawn while paused, nothing at all with prefers-reduced-motion.
+ * Dust in the pillar of light: at most 15 tiny gold motes (10 on phones), rising and drifting
+ * slowly, kept inside the pillar's core. 30 frames a second at most; nothing drawn while paused,
+ * nothing at all with prefers-reduced-motion.
  */
-function DivineDust({ active }: { active: boolean }) {
+function PillarDust({ active }: { active: boolean }) {
   const ref = useRef<HTMLCanvasElement>(null);
   useEffect(() => {
     const canvas = ref.current;
@@ -61,7 +61,7 @@ function DivineDust({ active }: { active: boolean }) {
     if (window.matchMedia("(prefers-reduced-motion: reduce)").matches) return;
     const ctx = canvas.getContext("2d");
     if (!ctx) return;
-    const count = window.matchMedia("(max-width: 767px)").matches ? 10 : 20;
+    const count = window.matchMedia("(max-width: 767px)").matches ? 10 : 15;
     let w = 0;
     let h = 0;
     const size = () => {
@@ -75,8 +75,8 @@ function DivineDust({ active }: { active: boolean }) {
     size();
     const ro = new ResizeObserver(size);
     ro.observe(canvas);
-    // half-width of the cone at height y: a fifth of the width at the top, almost all of it below
-    const half = (y: number) => (w / 2) * (0.2 + 0.75 * (y / h));
+    // half-width of the pillar's core at height y: it widens a little towards the foot
+    const half = (y: number) => (w / 2) * (0.6 + 0.3 * (y / h));
     const spawn = (anywhere: boolean): Mote => {
       const y = anywhere ? Math.random() * h : h * (0.85 + Math.random() * 0.15);
       return {
@@ -118,7 +118,7 @@ function DivineDust({ active }: { active: boolean }) {
       ctx.clearRect(0, 0, w, h);
     };
   }, [active]);
-  return <canvas ref={ref} aria-hidden className="divine-dust" />;
+  return <canvas ref={ref} aria-hidden className="hero-dust" />;
 }
 
 /** Opening the grimoire: the front board swings open on its spine, then the map. One at a time. */
@@ -140,26 +140,16 @@ function useOpenGrimoire() {
 /**
  * The grimoire "$WERGILD — Season N": an old calf binding seen three-quarters, blind-tooled frames
  * (scripts/gen-cover.mjs), a spine with raised bands, the page block on top. Real CSS 3D, no WebGL.
- * It floats in a soft golden light; hovered, it rises and the light grows. Clicked, the cover opens.
+ * It floats in the light; hovered, it rises and the light on it grows. Clicked, the cover opens.
  */
 function Grimoire({ payload, opening, onOpen }: { payload: MapPayload | null; opening: Opening; onOpen: () => void }) {
   const season = payload ? shownSeason(payload.season) : null;
   const seasonNumber = season?.number ?? null;
   const seasonName = season?.name ?? null;
-  const stage = useRef<HTMLDivElement>(null);
-  const active = useOnScreen(stage);
   return (
-    <div ref={stage} className={`grimoire-stage ${opening === "fade" ? "is-fading" : ""} ${active ? "" : "is-paused"}`}>
-      {/* the divine light: beams from above the screen, the halo, the dust in the beams */}
-      <div aria-hidden className="divine-rays">
-        {[0, 1, 2, 3, 4].map((i) => (
-          <span key={i} className="divine-ray">
-            <span />
-          </span>
-        ))}
-      </div>
-      <div aria-hidden className="grimoire-glow" />
-      <DivineDust active={active} />
+    <div className={`grimoire-stage ${opening === "fade" ? "is-fading" : ""}`}>
+      {/* its shadow on the ground, under the floating book */}
+      <div aria-hidden className="hero-ground-shadow" />
       <div className="grimoire-float">
         {/* data-no-turn: the cover opens first, then the map (no page-turn transition) */}
         <a
@@ -301,14 +291,32 @@ const badge = "rounded-full border border-gold/25 px-2.5 py-0.5 text-parchment/6
  */
 export default function Hero({ payload }: { payload: MapPayload | null }) {
   const { opening, open } = useOpenGrimoire();
+  const col = useRef<HTMLDivElement>(null);
+  const active = useOnScreen(col);
   return (
     <section
       aria-labelledby="hero-title"
       className="-mt-4 grid items-center gap-x-8 gap-y-6 pb-6 pt-2 md:min-h-[calc(100svh-4.5rem)] md:grid-cols-[55fr_45fr] md:py-4"
     >
-      <div className="flex flex-col items-center">
+      {/* the grimoire's column, lit from above: pictures on black, blended with "screen" (the black
+          vanishes), faded out towards the text. Back to front: the sky, the pillar, the book (its
+          shadow, the light on its cover), the pillar again over it, the dust, the mist at its foot. */}
+      <div ref={col} className={`hero-col relative flex flex-col items-center justify-center self-stretch ${active ? "" : "is-paused"}`}>
+        <div aria-hidden className="hero-light hero-light-back">
+          <div className="hero-light-centre">
+            <img src="/hero/light-sky.webp" alt="" className="hero-sky" fetchPriority="high" />
+            <img src="/hero/light-pillar.webp" alt="" className="hero-pillar" />
+          </div>
+        </div>
         <Grimoire payload={payload} opening={opening} onOpen={open} />
-        <p className="mt-10 font-book text-[13px] italic text-parchment/55 md:mt-14 md:text-[14px]">“Every token has a price in blood.”</p>
+        <div aria-hidden className="hero-light hero-light-front">
+          <div className="hero-light-centre">
+            <img src="/hero/light-pillar.webp" alt="" className="hero-pillar hero-pillar-front" />
+            <PillarDust active={active} />
+            <img src="/hero/light-mist.webp" alt="" className="hero-mist" />
+          </div>
+        </div>
+        <p className="relative z-[3] mt-10 font-book text-[13px] italic text-parchment/55 md:mt-14 md:text-[14px]">“Every token has a price in blood.”</p>
       </div>
 
       <div className="flex flex-col items-center gap-4 text-center md:items-start md:text-left">
@@ -347,7 +355,7 @@ export default function Hero({ payload }: { payload: MapPayload | null }) {
           )}
           <li>
             <Link href="/tithe" className={`${badge} block hover:border-gold/50 hover:text-parchment`}>
-              10% to charity
+              60% to the chapel
             </Link>
           </li>
         </ul>
