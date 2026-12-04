@@ -4,7 +4,7 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { BUY_URL, TOKENS_PER_SOLDIER } from "@config/game";
-import { isMuted, setMusicTrack } from "@/lib/audio/music";
+import { getVolume, isMuted, setMusicTrack } from "@/lib/audio/music";
 import { coverRect, type PxBox } from "@/lib/coverRect";
 import s from "./TitleScreen.module.css";
 
@@ -269,6 +269,12 @@ export default function TitleScreen() {
       d.play()
         .then(() => {
           if (gone.current) return;
+          // the footsteps walk up to the book (they stop on their own as the camera arrives)
+          if (!isMuted()) {
+            const steps = new Audio("/audio/steps.mp3");
+            steps.volume = getVolume();
+            void steps.play().catch(() => {});
+          }
           setPhase("dive");
           later(() => loop.current?.pause(), UI_FADE_MS + 50);
         })
