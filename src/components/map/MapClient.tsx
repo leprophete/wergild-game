@@ -649,7 +649,7 @@ export default function MapClient() {
       ) : account ? (
         <ChooseBannerCard soldiers={account.soldiers} />
       ) : (
-        <SpectatorCard />
+        <SpectatorCard signedIn={session.status === "signed-in"} />
       )}
       <HowTheWarWorks className="mt-4 block" />
       {/* phones: the cell opens in its own sheet, over the map */}

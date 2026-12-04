@@ -382,8 +382,17 @@ export function CellPanel({
   );
 }
 
-export function SpectatorCard() {
+export function SpectatorCard({ signedIn = false }: { signedIn?: boolean }) {
   const { open } = useWalletModal();
+  // signed in, but no war to join yet (the demo map before launch): nothing to connect
+  if (signedIn)
+    return (
+      <section>
+        <h2 className="font-display text-sm font-semibold tracking-[0.18em] text-gold">SPECTATOR</h2>
+        <Lore className="mt-3">Your wallet is signed in. The war has not begun: Season I opens at launch.</Lore>
+        <p className="clear-left mt-2 text-[15px] italic text-parchment/65">Tap a cell to see who holds it and with what force.</p>
+      </section>
+    );
   return (
     <section>
       <h2 className="font-display text-sm font-semibold tracking-[0.18em] text-gold">SPECTATOR</h2>
