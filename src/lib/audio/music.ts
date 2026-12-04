@@ -20,6 +20,7 @@ import { useEffect, useState } from "react";
  * The same mute silences the map's cues (src/lib/sound.ts): one sound switch for the whole site.
  */
 const MUTED_KEY = "wergild.muted";
+const VOLUME_KEY = "wergild.volume";
 const TRACKS = { ambient: "/audio/ambient.mp3", title: "/audio/title.mp3" } as const;
 export type MusicTrack = keyof typeof TRACKS;
 const CROSSFADE = 2;
@@ -38,6 +39,7 @@ const buffers = new Map<MusicTrack, Promise<AudioBuffer>>();
 let begun = false;
 let musicWanted = false; // the music should sound, unless ducked
 let muted = readMuted();
+let volume = readVolume(); // the visitor's level, 0 to 1 (the master gain when not muted)
 let suspendTimer: ReturnType<typeof setTimeout> | null = null;
 const ducks = new Set<string>();
 const listeners = new Set<(m: boolean) => void>();
@@ -48,6 +50,17 @@ function readMuted() {
     return typeof window === "undefined" || localStorage.getItem(MUTED_KEY) !== "0";
   } catch {
     return true;
+  }
+}
+
+function readVolume() {
+  try {
+    const v = Number(localStorage.getItem(VOLUME_KEY));
+    return typeof window === "undefined" || localStorage.getItem(VOLUME_KEY) === null || !Number.isFinite(v)
+      ? 1
+      : Math.min(1, Math.max(0, v));
+  } catch {
+    return 1;
   }
 }
 
@@ -65,7 +78,7 @@ function ensureContext() {
   if (!AC) return null;
   ctx = new AC();
   master = ctx.createGain();
-  master.gain.value = muted ? 0 : 1;
+  master.gain.value = muted ? 0 : volume;
   master.connect(ctx.destination);
   musicGain = ctx.createGain();
   musicGain.gain.value = 0;
@@ -194,8 +207,38 @@ export function setMuted(m: boolean) {
   } catch {
     /* storage blocked */
   }
-  if (master) ramp(master, m ? 0 : 1, MUTE_FADE);
+  if (master) ramp(master, m ? 0 : volume, MUTE_FADE);
   for (const l of listeners) l(m);
+}
+
+/** The visitor's volume, 0 to 1: the music and the map's cues. */
+export function getVolume() {
+  return volume;
+}
+
+export function setVolume(v: number) {
+  volume = Math.min(1, Math.max(0, v));
+  try {
+    localStorage.setItem(VOLUME_KEY, String(volume));
+  } catch {
+    /* storage blocked */
+  }
+  if (master && !muted) ramp(master, volume, 0.1);
+}
+
+export function useVolume(): [number, (v: number) => void] {
+  const [v, set] = useState(1);
+  useEffect(() => {
+    volume = readVolume();
+    set(volume);
+  }, []);
+  return [
+    v,
+    (x) => {
+      setVolume(x);
+      set(volume);
+    },
+  ];
 }
 
 export function useMuted(): [boolean, (m: boolean) => void] {

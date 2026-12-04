@@ -1,6 +1,6 @@
 "use client";
 
-import { isMuted } from "@/lib/audio/music";
+import { getVolume, isMuted } from "@/lib/audio/music";
 
 /**
  * The map's sound cues (SPEC "Son"): drum roll on conquest, hunting horn
@@ -35,7 +35,7 @@ function noise(a: AudioContext, seconds: number) {
 
 function master(a: AudioContext, volume: number) {
   const g = a.createGain();
-  g.gain.value = volume;
+  g.gain.value = volume * getVolume();
   g.connect(a.destination);
   return g;
 }
