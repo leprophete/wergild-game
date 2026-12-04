@@ -675,6 +675,8 @@ export default function MapCanvas(props: Props) {
     return () => {
       cancelled = true;
     };
+    // set up once: invalidate() only reads refs, so it must not restart this effect on every render
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
   // --- data changes: repaint only the cells that changed ---------------------

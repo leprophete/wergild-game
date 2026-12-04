@@ -5,6 +5,7 @@ import { useRouter } from "next/navigation";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { BUY_URL, TOKENS_PER_SOLDIER } from "@config/game";
 import { getVolume, isMuted, setMusicTrack } from "@/lib/audio/music";
+import { play } from "@/lib/sound";
 import { coverRect, type PxBox } from "@/lib/coverRect";
 import s from "./TitleScreen.module.css";
 
@@ -258,11 +259,7 @@ export default function TitleScreen() {
     }
     setCinematic(true);
     setMusicTrack("ambient");
-    if (!isMuted()) {
-      const knell = new Audio("/sfx/knell.mp3");
-      knell.volume = 0.8;
-      void knell.play().catch(() => {}); // no file yet, or refused: silence
-    }
+    play("knell"); // the site's own large bell (src/lib/sound.ts); silent when muted
     // the menu has faded: the dive crossfades over the loop
     later(() => {
       d.currentTime = 0;

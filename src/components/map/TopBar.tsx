@@ -208,7 +208,7 @@ export function MiniBanners({
             }}
             data-banner={f.id}
             onClick={() => onPick?.(f.id)}
-            className="group relative flex w-[118px] shrink-0 flex-col items-center md:w-[140px]"
+            className="group relative flex w-[118px] shrink-0 flex-col items-center md:w-[160px]"
             aria-label={`Rank ${i + 1}: ${f.name}, ${pts} points, +${gain} last hour${mine ? " (your Banner)" : ""}`}
           >
             {/* the leader: a soft golden glow under the crown (static: no cost) */}
@@ -243,7 +243,7 @@ export function MiniBanners({
                 src={f.banner}
                 alt=""
                 draggable={false}
-                className={`h-[62px] w-auto md:h-[70px] ${
+                className={`h-[62px] w-auto md:h-[100px] ${
                   mine
                     ? "[filter:drop-shadow(0_0_5px_var(--faction-accent))_drop-shadow(0_0_12px_var(--faction-accent))]"
                     : "drop-shadow-[0_4px_6px_rgba(0,0,0,0.6)]"

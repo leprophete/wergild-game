@@ -690,7 +690,7 @@ export default function MapClient() {
 
       {/* row 2: the banner bar, which is the ranking (the full one: /ranking) */}
       <div className="relative z-[2] shrink-0">
-        <div className="h-[124px] overflow-x-auto overflow-y-hidden [scrollbar-width:none] md:overflow-x-clip">
+        <div className="h-[124px] overflow-x-auto overflow-y-hidden [scrollbar-width:none] md:h-[150px] md:overflow-x-clip">
           <MiniBanners
             scores={world.scores}
             lastHour={world.lastHour}
