@@ -1,5 +1,5 @@
 /**
- * The Fire: every Sunday buy-back and burn of $WERGILD, filled by hand.
+ * The Fire: every buy-back and burn of $WERGILD, filled by hand.
  * One entry per burn, oldest first. The brazier on /tithe grows with their number.
  * Never add an entry without its real on-chain transaction.
  *

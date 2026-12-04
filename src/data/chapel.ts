@@ -5,7 +5,7 @@
 export type Chapel = {
   /** receives 10% of creator fees, a wallet of its own: kept for the chapel of Sachas until handed to the town hall of Saint-Martin-de-Queyrières */
   titheWallet: string;
-  /** receives 90% of creator fees, buys back and burns $WERGILD every Sunday */
+  /** receives 90% of creator fees, buys back and burns $WERGILD */
   fireWallet: string;
 };
 

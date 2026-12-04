@@ -38,7 +38,7 @@ export default function TithePage() {
               One tenth of every fee is his tithe — kept aside, then handed to the town hall of Saint-Martin-de-Queyrières, in the
               French Alps, to save the ruined chapel of Sachas, whose roof is falling in.
             </p>
-            <p>The rest is given to the fire. Every Sunday, the Keeper buys back the war and burns it.</p>
+            <p>The rest is given to the fire. The Keeper buys back the war and burns it.</p>
           </div>
         </header>
 
@@ -48,7 +48,7 @@ export default function TithePage() {
             In plain words
           </h2>
           <p className="mt-2 text-[19px] font-semibold text-parchment">
-            10% of creator fees → kept for the chapel of Sachas. 90% → bought back and burned every Sunday.
+            10% of creator fees → kept for the chapel of Sachas. 90% → bought back and burned.
           </p>
           <ul className="mt-3 list-disc space-y-1.5 pl-5 text-parchment/80 marker:text-gold/60">
             <li>Every trade of $WERGILD pays a small creator fee. Those fees are split between two public wallets.</li>
@@ -58,7 +58,7 @@ export default function TithePage() {
               Each handover is announced on this page, with its proof.
             </li>
             <li>
-              <b className="text-parchment">The Fire wallet</b> receives 90%. Every Sunday, it buys back $WERGILD and burns
+              <b className="text-parchment">The Fire wallet</b> receives 90%. It buys back $WERGILD and burns
               it: those tokens are gone for good.
             </li>
             <li>The balance of each wallet, every handover and every burn can be checked on Solana, linked below.</li>
@@ -74,7 +74,7 @@ export default function TithePage() {
             <CopyAddress
               label="The Fire wallet"
               share="90%"
-              note="Every Sunday, buys back $WERGILD and burns it."
+              note="Buys back $WERGILD and burns it."
               address={CHAPEL.fireWallet}
             />
           </div>
