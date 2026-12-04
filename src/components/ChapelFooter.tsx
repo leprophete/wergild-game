@@ -23,7 +23,7 @@ export default function ChapelFooter() {
           </Link>
         ))}
       </nav>
-      One tenth to the ruined chapel of Sachas, the rest to the fire —{" "}
+      Six tenths to the ruined chapel of Sachas, four to the fire —{" "}
       <Link href="/tithe" className="not-italic text-gold/80 underline decoration-gold/30 underline-offset-4 hover:text-gold">
         visit the Chapel
       </Link>
