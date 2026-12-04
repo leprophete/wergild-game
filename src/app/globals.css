@@ -585,8 +585,8 @@ html[data-turn="fade"]::view-transition-new(root) {
 .ribbon {
   position: absolute;
   z-index: 0; /* behind the canvas: the frame's edge covers the ribbon's top */
-  width: 38px;
-  height: 100px; /* 16 px tucked behind the frame, ~84 px hanging */
+  width: 52px;
+  height: 136px; /* 16 px tucked behind the frame, ~120 px hanging */
   padding: 0;
   border: 0;
   background: none;
@@ -617,7 +617,7 @@ html[data-turn="fade"]::view-transition-new(root) {
   display: flex;
   align-items: center;
   justify-content: center;
-  padding: 16px 0 12px; /* clear the tucked top and the tail */
+  padding: 22px 0 18px; /* clear the tucked top and the tail */
   clip-path: polygon(0 0, 100% 0, 100% 100%, 50% calc(100% - 13px), 0 100%);
   background-color: var(--cloth);
   background-image:
@@ -640,9 +640,9 @@ html[data-turn="fade"]::view-transition-new(root) {
 .ribbon-label {
   writing-mode: vertical-rl;
   font-family: var(--font-display);
-  font-size: 9.5px;
+  font-size: 14px;
   font-weight: 600;
-  letter-spacing: 0.05em;
+  letter-spacing: 0.08em;
   text-transform: uppercase;
   white-space: nowrap;
   color: #c9a45a;
@@ -670,7 +670,7 @@ html[data-turn="fade"]::view-transition-new(root) {
 }
 .ribbon-tab .ribbon-label {
   writing-mode: horizontal-tb;
-  font-size: 10.5px;
+  font-size: 13px;
 }
 
 /* The side panel inside its illuminated frame (public/ornaments/panel_frame.webp, 928 × 1510).

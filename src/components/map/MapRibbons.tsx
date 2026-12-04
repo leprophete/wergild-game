@@ -27,7 +27,7 @@ interface Props {
 /**
  * Larger screens: three narrow ribbons hanging from the bottom of the map's frame, like bookmarks
  * coming out of the book. They start behind the frame (the canvas is drawn over them) and hang
- * ~70 px below it; the one on hangs 18 px lower. Placed with the frame's box (MapCanvas onFrameRect).
+ * ~120 px below it; the one on hangs 18 px lower. Placed with the frame's box (MapCanvas onFrameRect).
  */
 export function MapRibbons({ frame, ...p }: Props & { frame: FrameBox }) {
   const fw = frame.right - frame.left;
@@ -43,7 +43,7 @@ export function MapRibbons({ frame, ...p }: Props & { frame: FrameBox }) {
             onClick={() => p.onToggle(r.id)}
             aria-pressed={p.value === r.id}
             className="ribbon"
-            style={{ left: Math.round(cx + AT[i] * fw - 19), top: frame.bottom - TUCK, "--cloth": r.color } as React.CSSProperties}
+            style={{ left: Math.round(cx + AT[i] * fw - 26), top: frame.bottom - TUCK, "--cloth": r.color } as React.CSSProperties}
           >
             <span className="ribbon-cloth">
               <span className="ribbon-label">{r.label}</span>

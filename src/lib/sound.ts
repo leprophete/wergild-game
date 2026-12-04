@@ -6,10 +6,11 @@ import { getVolume, isMuted } from "@/lib/audio/music";
  * The map's sound cues (SPEC "Son"): drum roll on conquest, hunting horn
  * when an event begins, the knell at the end of a season, and one bell stroke at each hourly score.
  * One switch for all the site's sound: the corner toggle (SoundToggle, src/lib/audio/music.ts):
- * the cues play whenever the music is not muted. Synthesised with Web Audio: no file to download;
- * browsers only let it sound after the visitor's first click.
+ * the cues play whenever the music is not muted. Most are synthesised with Web Audio; the church
+ * bell (the knell and the single toll) is a recorded stroke, public/audio/bell.mp3. Browsers only
+ * let it sound after the visitor's first click.
  */
-export type Cue = "drum" | "horn" | "knell" | "bell";
+export type Cue = "drum" | "horn" | "knell" | "toll" | "bell";
 
 let ctx: AudioContext | null = null;
 
@@ -101,32 +102,28 @@ function horn(a: AudioContext, t: number) {
   }
 }
 
-/** The knell: a large bell, three tolls with inharmonic partials. */
-function knell(a: AudioContext, t: number) {
-  const out = master(a, 0.22);
-  const partials: [number, number, number][] = [
-    [0.5, 1, 4.5],
-    [1, 0.7, 3.5],
-    [1.19, 0.45, 2.6],
-    [1.56, 0.35, 2],
-    [2, 0.3, 1.6],
-    [2.74, 0.2, 1.1],
-  ];
-  for (let k = 0; k < 3; k++) {
-    const t0 = t + k * 2.2;
-    for (const [m, amp, decay] of partials) {
-      const o = a.createOscillator();
-      o.type = "sine";
-      o.frequency.value = 196 * m;
-      const g = a.createGain();
-      g.gain.setValueAtTime(0, t0);
-      g.gain.linearRampToValueAtTime(amp, t0 + 0.008);
-      g.gain.exponentialRampToValueAtTime(0.0008, t0 + decay);
-      o.connect(g).connect(out);
-      o.start(t0);
-      o.stop(t0 + decay + 0.1);
-    }
-  }
+/** The recorded church bell stroke, fetched once, when first needed. */
+let bellStroke: Promise<AudioBuffer> | null = null;
+function loadBellStroke(a: AudioContext) {
+  bellStroke ??= fetch("/audio/bell.mp3")
+    .then((r) => {
+      if (!r.ok) throw new Error(`bell: HTTP ${r.status}`);
+      return r.arrayBuffer();
+    })
+    .then((b) => a.decodeAudioData(b))
+    .catch((e) => {
+      bellStroke = null;
+      throw e;
+    });
+  return bellStroke;
+}
+
+/** One stroke of the recorded bell at `level` (0 to 1, before the visitor's volume). */
+function stroke(a: AudioContext, buf: AudioBuffer, t: number, level: number) {
+  const src = a.createBufferSource();
+  src.buffer = buf;
+  src.connect(master(a, level));
+  src.start(t);
 }
 
 /** The hourly score: one stroke of a small bell (brighter and shorter than the knell). */
@@ -166,5 +163,16 @@ export function play(cue: Cue) {
   if (now - (lastPlayed[cue] ?? 0) < 1000) return;
   lastPlayed[cue] = now;
   const t = a.currentTime + 0.02;
-  ({ drum, horn, knell, bell })[cue](a, t);
+  if (cue === "knell" || cue === "toll") {
+    // the recorded bell: one soft stroke on entering the site (toll), three firmer ones for the knell
+    loadBellStroke(a)
+      .then((buf) => {
+        const t0 = a.currentTime + 0.02;
+        if (cue === "toll") stroke(a, buf, t0, 0.3);
+        else [0.65, 0.6, 0.55].forEach((level, k) => stroke(a, buf, t0 + k * 3.2, level));
+      })
+      .catch((e) => console.warn("bell: could not load", e instanceof Error ? e.message : e));
+    return;
+  }
+  ({ drum, horn, bell })[cue](a, t);
 }

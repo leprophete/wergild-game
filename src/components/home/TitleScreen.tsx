@@ -259,7 +259,7 @@ export default function TitleScreen() {
     }
     setCinematic(true);
     setMusicTrack("ambient");
-    play("knell"); // the site's own large bell (src/lib/sound.ts); silent when muted
+    play("toll"); // one soft stroke of the church bell (src/lib/sound.ts); silent when muted
     // the menu has faded: the dive crossfades over the loop
     later(() => {
       d.currentTime = 0;
